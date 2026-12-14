@@ -206,18 +206,20 @@ button {
 
 /* ── Keyboard ────────────────────────────────────────────────────────────────────────────── */
 
+/* wider than the column: 4px from the edges of the screen instead of #app's 12px, for bigger keys on a phone */
 .keyboard {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    width: 100%;
+    gap: 6px;
+    width: calc(100% + 16px);
+    margin: 0 -8px;
     user-select: none;
 }
 
 .key-row {
     display: flex;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
 }
 
 .key {
@@ -369,7 +371,9 @@ button {
 .waiting { text-align: center; }
 
 .room { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 8px 0 24px; }
-.room-top { display: flex; justify-content: space-between; align-items: center; }
+.room-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+/* playing, the round's countdown sits on this line, right before STOP */
+.room-top .countdown { margin-left: auto; }
 .room-code { margin: 0; text-align: center; font-family: var(--font); font-size: 2.4rem; letter-spacing: 0.2em; color: var(--present-top); }
 
 .players, .standings, .results { list-style: none; margin: 0; padding: 0; }
@@ -386,3 +390,13 @@ button {
 .round-card .rae { margin: 0; font-family: var(--font); letter-spacing: 0.08em; }
 .countdown { font-family: var(--font); color: var(--present-top); font-variant-numeric: tabular-nums; }
 .party-game { width: 100%; }
+/*
+    Playing a round: the room fills what the header leaves and the board's card the rest, keyboard last, at the
+    bottom, with no scroll. The board is centred in the area between the line above and the keyboard, and Party.ts
+    (fitBoard) gives it the width that fills it.
+*/
+.room.playing { flex: 1; min-height: 0; padding-bottom: 0; }
+.board-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.board-area .board { flex: none; margin: 0; }
+/* the letter grows with the tile (--tile, its side, set by fitBoard): what a phone shows, bigger on a desktop */
+.board-area .tile { font-size: max(1.3rem, calc(var(--tile, 56px) * 0.45)); }

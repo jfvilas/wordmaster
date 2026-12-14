@@ -71,6 +71,22 @@ let held: IRoomView | undefined
 const board = el('div', 'board')
 const keyboard = el('div', 'keyboard')
 
+/*
+    The board takes all the area between the line above and the keyboard: as wide as fits in it with square tiles,
+    measured, not left to the CSS (a flexed area's height is not one container units can read). 5 columns and
+    6 rows with BOARD_GAP between them: a height H holds a width of (H - 5 gaps) * 5/6 + 4 gaps.
+*/
+const BOARD_GAP = 6
+const fitBoard = new ResizeObserver(entries => {
+    for (const entry of entries) {
+        const { width, height } = entry.contentRect
+        const fitted = Math.max(0, Math.floor(Math.min(width, (height - 5 * BOARD_GAP) * 5 / 6 + 4 * BOARD_GAP)))
+        board.style.width = `${fitted}px`
+        // the tile's side, for its letter to grow with it (styles: .board-area .tile)
+        board.style.setProperty('--tile', `${Math.max(0, (fitted - 4 * BOARD_GAP) / 5)}px`)
+    }
+})
+
 export const roomInUrl = (): string | undefined => new URLSearchParams(window.location.search).get('room') ?? undefined
 
 const go = (hash: string): void => {
@@ -344,8 +360,9 @@ const wordLink = (round: IRoundView): HTMLElement => {
     return link
 }
 
-const roundTitle = (round: IRoundView): string => {
-    const parts = [`Round ${round.number}`, MODE_LABEL[round.mode]]
+// With the match's number of rounds, "Round 4 of 5": the line over the board while it is played.
+const roundTitle = (round: IRoundView, rounds?: number): string => {
+    const parts = [rounds ? `Round ${round.number} of ${rounds}` : `Round ${round.number}`, MODE_LABEL[round.mode]]
     if (round.maxAttempts !== MAX_ATTEMPTS) parts.push(`${round.maxAttempts} tries`)
     if (round.mode === EPartyMode.PROPOSED) parts.push(round.status === ERoundStatus.SKIPPED ? `${nameOf(round.proposerSeat)} gave no word` : `word by ${nameOf(round.proposerSeat)}`)
     return parts.join(' · ')
@@ -631,14 +648,16 @@ const playingRound = (view: IRoomView): IRoundView | undefined => {
     })
 }
 
-const boardCard = (round: IRoundView): HTMLElement => {
+// The round's title and its countdown are on the room's own line (playing), not on a head of their own.
+const boardCard = (): HTMLElement => {
     const box = el('section', 'game party-game')
     box.dataset.testid = 'party-board'
-    const head = el('div', 'round-head')
-    head.appendChild(el('strong', undefined, roundTitle(round)))
-    head.appendChild(countdown(round.deadline))
-    box.appendChild(head)
-    box.appendChild(board)
+    // the area between the line above and the keyboard: the board takes all of it (fitBoard), centred
+    const area = el('div', 'board-area')
+    area.appendChild(board)
+    box.appendChild(area)
+    fitBoard.disconnect()
+    fitBoard.observe(area)
     box.appendChild(keyboard)
     return box
 }
@@ -751,8 +770,13 @@ const playing = (view: IRoomView, match: IMatchView, reveal?: number): HTMLEleme
     const current = playingRound(view)
     if (proposing) parts.push(proposing.proposerSeat === view.me.seat && !view.me.removed ? proposeForm(proposing) : waitingFor(proposing))
     else if (current) {
-        parts.push(boardCard(current))
+        // playing: ONE line over the board (the round, its countdown, STOP), and the board and its keyboard are the
+        // last thing, at the bottom, with no scroll (the standings and the rounds played are shown in the pause)
+        progress.textContent = roundTitle(current, match.rounds.length)
+        top.insertBefore(countdown(current.deadline), progress.nextSibling)
+        parts.push(boardCard())
         paintGame(current, reveal)
+        return parts
     }
     else if (open) parts.push(roundCard(open))
     else if (match.nextRoundAt) {
@@ -800,6 +824,8 @@ const paint = (reveal?: number): void => {
     else if (match) {
         title = `Match ${match.number}`
         content.append(...playing(view, match, reveal))
+        // with the board on it, the room fills the screen and its keyboard sits at the bottom (styles: .room.playing)
+        content.classList.toggle('playing', content.querySelector('.party-game') !== null)
     }
     else content.append(...between(view))
     // a text field with the focus keeps it, and its caret (on a phone, losing it closes the keyboard)
