@@ -399,6 +399,16 @@ actividad. Fases propuestas:
 
 ## Estado
 
+**2026-12-14 — 0.1.5 publicada: la partida, sin scroll** (usuario: teclado con menos margen y separación, «el
+teclado debe ser lo último… no quiero scroll en modo partida», «esto se puede llevar a una línea sola», «las
+cuadrículas tienen que ocupar todo el espacio disponible», «que la letra crezca con la casilla»). Teclado: 4 px a
+los bordes (antes los 12 de `#app`, con margen negativo), 4 px entre teclas y 6 entre filas. Jugando una ronda, la
+sala lleva una sola línea (`Round 4 of 5 · Base`, la cuenta atrás y STOP) y el tablero con su teclado al fondo; la
+clasificación y las rondas jugadas, en la pausa. El tablero llena el hueco entre esa línea y el teclado con casillas
+cuadradas: lo MIDE `fitBoard` (`ResizeObserver`), porque `cqh` en un área flexible vale 0 en Chromium (el primer
+intento dejó el tablero sin ancho); la letra es el 45 % de la casilla (`--tile`). Medido sin interfaz de 360×640 a
+1280×720: centrado, sin scroll, estable al escribir. Harness 113/113, e2e de partida 5/5.
+
 **2026-12-14 — 0.1.4 publicada: versiones al pie de Statistics** (usuario: «en la página de estadísticas que se
 imprima la versión de kwirth y la del plugin en pequeñito alineado al fondo de la pantalla», «en el juego público»).
 La página lleva las dos en `#app` (`data-version`, `data-kwirth-version`, como ya llevaba `data-title`); la de
