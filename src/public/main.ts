@@ -4,8 +4,8 @@ import { getToday, isError, postGuess } from './Api'
 import { loadGame, loadStats, saveGame, saveStats, shareText, withFinishedGame } from './Player'
 import { ESpaScreen, IPlayerStats, IStoredGame } from './Types'
 import {
-    FLIP_MS, FLIP_STEP_MS, ICON_BACK, ICON_HELP, ICON_STATS, REJECTION_TEXT, button, el, emptyRow, eraseLetter, iconButton, paintBoardOf,
-    paintKeyboardOf, rowComplete, shakeRow, toast, typeLetter
+    FLIP_MS, FLIP_STEP_MS, ICON_BACK, ICON_HELP, ICON_STATS, REJECTION_TEXT, boardArea, boardFitter, button, el, emptyRow, eraseLetter,
+    iconButton, paintBoardOf, paintKeyboardOf, rowComplete, shakeRow, toast, typeLetter
 } from './Ui'
 import { leaveParty, renderParty, renderRoom, resyncRoom, roomInUrl } from './Party'
 
@@ -175,8 +175,10 @@ let busy = false
 let round = 0
 const board = el('div', 'board')
 const keyboard = el('div', 'keyboard')
+// the board fills the area between the header and the keyboard (Ui: boardFitter)
+const fitBoard = boardFitter(board)
 
-const paintBoard = (reveal?: number): void => {
+const paintBoard =(reveal?: number): void => {
     if (game) paintBoardOf(board, game, typed, reveal, MAX_ATTEMPTS, cursor, pickTile)
 }
 
@@ -342,7 +344,7 @@ const renderGame = async (): Promise<void> => {
     const title = app.querySelector('.bar h1')
     if (title) title.textContent = `${TITLE} #${today.number}`
     game = loadGame(today.date, today.number)
-    shell.replaceChildren(board, keyboard)
+    shell.replaceChildren(boardArea(board, fitBoard), keyboard)
     paintBoard()
     paintKeyboard()
     if (game.over) endSheet(game)

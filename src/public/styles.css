@@ -170,6 +170,9 @@ button {
     user-select: none;
 }
 
+/* a row a party round does not have (fewer tries): shown, dimmed */
+.row.off { opacity: 0.25; }
+
 .tile.filled { border-color: var(--absent-top); }
 .tile.active { border-color: var(--tile-active); }
 .tile.pickable { cursor: pointer; }
@@ -392,8 +395,8 @@ button {
 .party-game { width: 100%; }
 /*
     Playing a round: the room fills what the header leaves and the board's card the rest, keyboard last, at the
-    bottom, with no scroll. The board is centred in the area between the line above and the keyboard, and Party.ts
-    (fitBoard) gives it the width that fills it.
+    bottom, with no scroll. In the party and in the game of the day alike, the board is centred in its area (between
+    what is above and the keyboard), and Ui.ts (boardFitter) gives it the width that fills it.
 */
 .room.playing { flex: 1; min-height: 0; padding-bottom: 0; }
 .board-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }

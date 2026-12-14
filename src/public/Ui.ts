@@ -121,10 +121,43 @@ export const eraseLetter = (row: string[], cursor: number): number => {
     The 6×5 board; 'reveal' is the row that flips now. 'attempts': the rows of the board (a party round may have fewer
     than the day's game). 'typed' and 'cursor': the row being typed (above); 'pick': a tile of it touched.
 */
+/*
+    The board takes all of its area (between what is above it and the keyboard): as wide as fits in it with square
+    tiles, measured, not left to the CSS (a flexed area's height is not one container units can read). Its rows
+    are the ones it has now (a party round may have fewer tries): a height H holds tiles of (H - gaps) / rows.
+    --tile is the tile's side, for the letter to grow with it (styles: .board-area .tile).
+*/
+const BOARD_GAP = 6
+
+export const boardFitter = (board: HTMLElement): ResizeObserver => new ResizeObserver(entries => {
+    for (const entry of entries) {
+        const { width, height } = entry.contentRect
+        const rows = Math.max(1, board.children.length)
+        const tile = Math.max(0, Math.min((width - (WORD_LENGTH - 1) * BOARD_GAP) / WORD_LENGTH, (height - (rows - 1) * BOARD_GAP) / rows))
+        board.style.width = `${Math.floor(tile * WORD_LENGTH + (WORD_LENGTH - 1) * BOARD_GAP)}px`
+        board.style.setProperty('--tile', `${tile}px`)
+    }
+})
+
+// The area a board fills, with the board in it; 'fitter' (boardFitter) watches the new area from now on.
+export const boardArea = (board: HTMLElement, fitter: ResizeObserver): HTMLElement => {
+    const area = el('div', 'board-area')
+    area.appendChild(board)
+    fitter.disconnect()
+    fitter.observe(area)
+    return area
+}
+
 export const paintBoardOf = (board: HTMLElement, game: IBoardGame, typed: string[], reveal?: number, attempts: number = MAX_ATTEMPTS, cursor = -1, pick?: (tile: number) => void): void => {
     const rows: HTMLElement[] = []
-    for (let r = 0; r < attempts; r++) {
-        const row = el('div', 'row')
+    // always MAX_ATTEMPTS rows: a round with fewer tries shows the ones it does not have, dimmed ('off')
+    for (let r = 0; r < MAX_ATTEMPTS; r++) {
+        const row = el('div', r < attempts ? 'row' : 'row off')
+        if (r >= attempts) {
+            for (let i = 0; i < WORD_LENGTH; i++) row.appendChild(el('div', 'tile'))
+            rows.push(row)
+            continue
+        }
         const done = r < game.guesses.length
         const current = r === game.guesses.length && !game.over
         const letters = done ? Array.from(game.guesses[r]) : current ? typed : []

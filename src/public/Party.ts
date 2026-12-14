@@ -6,8 +6,8 @@ import { normalizeWord } from '../common/Engine'
 import { isError, partyCall, roomStream } from './Api'
 import { currentSeat, enterRoom, forgetRoom, loadName, loadSeats, saveName, selectRoom } from './Player'
 import {
-    FLIP_MS, FLIP_STEP_MS, ICON_CLOSE, REJECTION_TEXT, button, el, emptyRow, eraseLetter, iconButton, paintBoardOf, paintKeyboardOf,
-    rowComplete, shakeRow, toast, typeLetter
+    FLIP_MS, FLIP_STEP_MS, ICON_CLOSE, REJECTION_TEXT, boardArea, boardFitter, button, el, emptyRow, eraseLetter, iconButton, paintBoardOf,
+    paintKeyboardOf, rowComplete, shakeRow, toast, typeLetter
 } from './Ui'
 
 /*
@@ -70,22 +70,8 @@ let heldUntil = 0                           // a finished row is turning: the ro
 let held: IRoomView | undefined
 const board = el('div', 'board')
 const keyboard = el('div', 'keyboard')
-
-/*
-    The board takes all the area between the line above and the keyboard: as wide as fits in it with square tiles,
-    measured, not left to the CSS (a flexed area's height is not one container units can read). 5 columns and
-    6 rows with BOARD_GAP between them: a height H holds a width of (H - 5 gaps) * 5/6 + 4 gaps.
-*/
-const BOARD_GAP = 6
-const fitBoard = new ResizeObserver(entries => {
-    for (const entry of entries) {
-        const { width, height } = entry.contentRect
-        const fitted = Math.max(0, Math.floor(Math.min(width, (height - 5 * BOARD_GAP) * 5 / 6 + 4 * BOARD_GAP)))
-        board.style.width = `${fitted}px`
-        // the tile's side, for its letter to grow with it (styles: .board-area .tile)
-        board.style.setProperty('--tile', `${Math.max(0, (fitted - 4 * BOARD_GAP) / 5)}px`)
-    }
-})
+// the board fills the area between the line above and the keyboard (Ui: boardFitter)
+const fitBoard = boardFitter(board)
 
 export const roomInUrl = (): string | undefined => new URLSearchParams(window.location.search).get('room') ?? undefined
 
@@ -652,12 +638,8 @@ const playingRound = (view: IRoomView): IRoundView | undefined => {
 const boardCard = (): HTMLElement => {
     const box = el('section', 'game party-game')
     box.dataset.testid = 'party-board'
-    // the area between the line above and the keyboard: the board takes all of it (fitBoard), centred
-    const area = el('div', 'board-area')
-    area.appendChild(board)
-    box.appendChild(area)
-    fitBoard.disconnect()
-    fitBoard.observe(area)
+    // the area between the line above and the keyboard: the board takes all of it, centred
+    box.appendChild(boardArea(board, fitBoard))
     box.appendChild(keyboard)
     return box
 }
