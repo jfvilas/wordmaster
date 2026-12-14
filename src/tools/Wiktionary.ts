@@ -1,5 +1,6 @@
 import { WORD_LENGTH } from '../common/WordmasterTypes'
 import { normalizeWord } from '../common/Engine'
+import { isPluralOfEntry } from './WordList'
 
 /*
     Wiktionary → Wordmaster's second list: VALID GUESSES ONLY (the user's decision, 2026-12-13). The daily word keeps
@@ -103,13 +104,38 @@ export const verbFormsOnly = (lines: Iterable<string>): Set<string> => {
 /*
     The words a solution may be, as Wiktionary classes them (the user, 2026-12-14: «básate en Wiktionary», no rules
     of our own): a page titled as a lemma — Sustantivo…, Adjetivo…, Adverbio…, Verbo… (an infinitive), Preposición,
-    Conjunción, Pronombre; not a proper noun — and no page that says it is the plural of another word («Forma del
-    plural de…»). A word may also be a verb form (vuelo, the noun, is a lemma too). Words as written, lowercase,
-    accents included.
+    Conjunción, Pronombre; not a proper noun nor a pronominal verb (darse) — and no page that says it is the plural
+    of another word («Forma del plural de…»). Rules of 2026-12-14 (the user: «sí, arréglalo así»):
+    - A gender form or a verb form of another word («Forma adjetiva», «Forma sustantiva», «Forma verbal») only when
+      one of its lemma pages has a sense of everyday use in Spain (hasPlainSense): línea, clara, orina, vuelo, acabe
+      are; vieja (America), entro (an outdated preposition), huele (Chiloé), demos (rare) are not.
+    - A noun or adjective only (no other lemma page) that is the plural of an entry of RLA-ES (stems:
+      isPluralOfEntry) is not one, though Wiktionary gives it a page (fajas, taxis, soles); antes (an adverb) and
+      ellos (a pronoun) are.
+    Words as written, lowercase, accents included.
 */
 const LEMMA_TITLE = /^(Sustantivo|Adjetivo|Adverbio|Verbo|Preposición|Conjunción|Pronombre)/
 const PROPER_TITLE = /propio/
 const PLURAL_GLOSS = /^Forma del (femenino )?plural de/
+const FORM_TITLE = /^Forma (adjetiv|sustantiv|verbal)/
+const PRONOMINAL_TITLE = /pronominal/
+const NOMINAL_TITLE = /^(Sustantivo|Adjetivo)/
+
+/*
+    A sense of everyday use in Spain: no tag of age or register restricts it (obsolete, rare, slang…), nor a region
+    other than Spain (wiktextract writes places capitalized: Chile, Puerto-Rico, America, Chiloé). formal, noun or
+    Spain do not restrict it (orina, paria, china).
+*/
+const RESTRICTING_TAGS = new Set(['obsolete', 'outdated', 'archaic', 'dated', 'rare', 'derogatory', 'slang', 'vulgar'])
+const isRestricting = (tag: unknown): boolean =>
+    typeof tag === 'string' && (RESTRICTING_TAGS.has(tag) || (tag !== 'Spain' && /^\p{Lu}/u.test(tag)))
+const hasPlainSense = (entry: unknown): boolean => {
+    const senses = fieldOf(entry, 'senses')
+    return Array.isArray(senses) && senses.some(sense => {
+        const tags = fieldOf(sense, 'tags')
+        return !Array.isArray(tags) || !tags.some(isRestricting)
+    })
+}
 
 const glossesOf = (entry: unknown): string[] => {
     const senses = fieldOf(entry, 'senses')
@@ -120,19 +146,30 @@ const glossesOf = (entry: unknown): string[] => {
     })
 }
 
-export const solutionLemmas = (lines: Iterable<string>): Set<string> => {
+export const solutionLemmas = (lines: Iterable<string>, stems: Set<string> = new Set()): Set<string> => {
     const lemmas = new Set<string>()
+    const plainLemmas = new Set<string>()
+    const otherLemmas = new Set<string>()
     const plurals = new Set<string>()
+    const forms = new Set<string>()
     for (const line of lines) {
         const entry = entryOf(line)
         if (textOf(entry, 'lang_code') !== 'es') continue
         const word = (textOf(entry, 'word') ?? '').normalize('NFC')
         if (!word || word !== word.toLowerCase()) continue
-        if (glossesOf(entry).some(gloss => PLURAL_GLOSS.test(gloss))) plurals.add(word)
         const title = textOf(entry, 'pos_title') ?? ''
-        if (LEMMA_TITLE.test(title) && !PROPER_TITLE.test(title)) lemmas.add(word)
+        if (glossesOf(entry).some(gloss => PLURAL_GLOSS.test(gloss))) plurals.add(word)
+        if (FORM_TITLE.test(title)) forms.add(word)
+        if (LEMMA_TITLE.test(title) && !PROPER_TITLE.test(title) && !PRONOMINAL_TITLE.test(title)) {
+            lemmas.add(word)
+            if (hasPlainSense(entry)) plainLemmas.add(word)
+            if (!NOMINAL_TITLE.test(title)) otherLemmas.add(word)
+        }
     }
-    return new Set([...lemmas].filter(word => !plurals.has(word)))
+    return new Set([...lemmas].filter(word =>
+        !plurals.has(word) &&
+        (!forms.has(word) || plainLemmas.has(word)) &&
+        (otherLemmas.has(word) || !isPluralOfEntry(word, stems))))
 }
 
 export const buildWiktionaryGuesses = (lines: Iterable<string>, known: Set<string>): string[] => {

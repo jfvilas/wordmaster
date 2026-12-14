@@ -33,6 +33,15 @@ const isConjugation = (affix: IAffix): boolean =>
     estoy, andan), among good invariable words without flags (ahora, desde, atlas): only that source tells them apart.
 */
 
+/*
+    Whether a word is the plural of another entry of the .dic (its stems): the word in -es or -s whose singular,
+    without it, is an entry; -s only after an unaccented vowel (casa → casas). Exact letters: galés and danés are
+    not gal and dan, and revés is not revé. Also used by tools/rla-es.mjs: a plural is never a solution, though
+    Wiktionary gives it a lemma page of its own (fajas, taxis, soles).
+*/
+export const isPluralOfEntry = (word: string, stems: Set<string>): boolean =>
+    (word.endsWith('es') && stems.has(word.slice(0, -2))) || (/[aeiou]s$/.test(word) && stems.has(word.slice(0, -1)))
+
 export const buildWordList =(dicText: string, affText: string, verbFormsOnly: Set<string> = new Set()): [string[], string[]] => {
     const affixes = parseAff(affText)
     const conjugations = new Set([...affixes.entries()].filter(([, affix]) => isConjugation(affix)).map(([flag]) => flag))
@@ -63,14 +72,11 @@ export const buildWordList =(dicText: string, affText: string, verbFormsOnly: Se
     }
     /*
         ⛔ A plural is never a solution (the user, 2026-12-13). Some plurals are entries of their own, with flags of
-        their own, which no plural rule gives (the plural of a word in -s: buses, meses): a stem in -es or -s whose
-        singular, without it, is another entry is one; -s only after an unaccented vowel (casa → casas). Exact
-        letters: galés and danés are not gal and dan, and revés is not revé.
+        their own, which no plural rule gives (the plural of a word in -s: buses, meses): isPluralOfEntry.
     */
-    const isPluralOfEntry = (stem: string): boolean =>
-        (stem.endsWith('es') && flagsOf.has(stem.slice(0, -2))) || (/[aeiou]s$/.test(stem) && flagsOf.has(stem.slice(0, -1)))
+    const stems = new Set(flagsOf.keys())
     const isBaseForm = (stem: string): boolean => {
-        if (!flagsOf.get(stem) || isPluralOfEntry(stem)) return false
+        if (!flagsOf.get(stem) || isPluralOfEntry(stem, stems)) return false
         const source = derivedFrom.get(stem)
         if (source === undefined) return true
         return !(stem.endsWith('s') && !source.endsWith('s'))

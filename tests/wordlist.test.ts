@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { expand, parseAff, parseDic } from '../src/tools/Hunspell'
-import { buildWordList } from '../src/tools/WordList'
+import { buildWordList, isPluralOfEntry } from '../src/tools/WordList'
 import { buildWiktionaryGuesses, solutionLemmas, verbFormsOnly, wordsOfEntry } from '../src/tools/Wiktionary'
 import { decodeMsgpack, zipfTable } from '../src/tools/Frequency'
 
@@ -147,12 +147,43 @@ test('Wiktionary: the words that may be a solution — what it titles a lemma, a
         { word: 'paños', pos: 'noun', pos_title: 'Sustantivo masculino', lang_code: 'es', senses: [{ glosses: ['Vestiduras'] }] },
         { word: 'paños', pos: 'noun', pos_title: 'Forma sustantiva', lang_code: 'es', senses: [{ glosses: ['Forma del plural de paño.'] }] },
         { word: 'dando', pos: 'verb', pos_title: 'Forma verbal', lang_code: 'es', senses: [{ glosses: ['Gerundio de dar.'] }] },
+        // a noun page, but only of other regions (America), and the feminine of another word: not one
+        { word: 'vieja', pos: 'noun', pos_title: 'Sustantivo femenino', lang_code: 'es', senses: [{ glosses: ['Mujer'], tags: ['America', 'colloquial'] }] },
+        // a feminine form whose noun is everyday in Spain (formal, Spain do not restrict it): one
+        { word: 'orina', pos: 'noun', pos_title: 'Sustantivo femenino', lang_code: 'es', senses: [{ glosses: ['Secreción'], tags: ['formal'] }] },
+        { word: 'orina', pos: 'verb', pos_title: 'Forma verbal', lang_code: 'es', senses: [{ glosses: ['Tercera persona'], tags: ['form-of'] }] },
+        { word: 'vieja', pos: 'adj', pos_title: 'Forma adjetiva', lang_code: 'es', senses: [{ glosses: ['Forma del femenino de viejo.'], tags: ['form-of'] }] },
+        // a verb form whose only lemma sense is restricted (outdated): not one
+        { word: 'entro', pos: 'prep', pos_title: 'Preposición', lang_code: 'es', senses: [{ glosses: ['Hasta'], tags: ['outdated'] }] },
+        { word: 'entro', pos: 'verb', pos_title: 'Forma verbal', lang_code: 'es', senses: [{ glosses: ['Primera persona'], tags: ['form-of'] }] },
+        // a verb form with a noun of everyday use: one
+        { word: 'acabe', pos: 'noun', pos_title: 'Sustantivo masculino', lang_code: 'es', senses: [{ glosses: ['Acción de acabar'] }, { glosses: ['Fiesta'], tags: ['Puerto-Rico'] }] },
+        { word: 'acabe', pos: 'verb', pos_title: 'Forma verbal', lang_code: 'es', senses: [{ glosses: ['Primera persona'], tags: ['form-of'] }] },
+        { word: 'darse', pos: 'verb', pos_title: 'Verbo pronominal', lang_code: 'es', senses: [{ glosses: ['Asumir'] }] },
+        // a feminine form with a noun of everyday use: one
+        { word: 'clara', pos: 'noun', pos_title: 'Sustantivo femenino', lang_code: 'es', senses: [{ glosses: ['Del huevo'] }] },
+        { word: 'clara', pos: 'adj', pos_title: 'Forma adjetiva', lang_code: 'es', senses: [{ glosses: ['Forma del femenino de claro.'], tags: ['form-of'] }] },
+        // a noun only, the plural of an RLA-ES entry (faja): not one; an adverb that is ante + s: one
+        { word: 'fajas', pos: 'noun', pos_title: 'Sustantivo femenino', lang_code: 'es', senses: [{ glosses: ['Pena'] }] },
+        { word: 'antes', pos: 'adv', pos_title: 'Adverbio de tiempo', lang_code: 'es', senses: [{ glosses: ['Primero'] }] },
+        { word: 'antes', pos: 'adj', pos_title: 'Adjetivo indeclinable', lang_code: 'es', senses: [{ glosses: ['Que antecede'] }] },
         { word: 'miami', pos: 'name', pos_title: 'Sustantivo propio', lang_code: 'es', senses: [{ glosses: ['Ciudad'] }] },
         { word: 'Lunes', pos: 'noun', pos_title: 'Sustantivo masculino', lang_code: 'es' },
         { word: 'house', pos: 'noun', pos_title: 'Sustantivo', lang_code: 'en' },
         '{'
     ].map(o => typeof o === 'string' ? o : JSON.stringify(o))
-    assert.deepEqual([...solutionLemmas(lines)].sort(), ['avena', 'cazar', 'desde', 'vuelo'])
+    assert.deepEqual([...solutionLemmas(lines, new Set(['faja', 'ante']))].sort(), ['acabe', 'antes', 'avena', 'cazar', 'clara', 'desde', 'orina', 'vuelo'])
+})
+
+test('isPluralOfEntry: -es or -s after an unaccented vowel, over an entry; exact letters', () => {
+    const stems = new Set(['faja', 'sol', 'taxi', 'gal', 'revé', 'mes'])
+    assert.ok(isPluralOfEntry('fajas', stems))
+    assert.ok(isPluralOfEntry('soles', stems))
+    assert.ok(isPluralOfEntry('taxis', stems))
+    assert.ok(isPluralOfEntry('meses', stems))
+    assert.ok(!isPluralOfEntry('galés', stems), 'galés is no plural of gal')
+    assert.ok(!isPluralOfEntry('revés', stems), 'revés is no plural of revé')
+    assert.ok(!isPluralOfEntry('atlas', stems))
 })
 
 test('frequency: msgpack of wordfreq and the Zipf scale', () => {

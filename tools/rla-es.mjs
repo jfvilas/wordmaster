@@ -35,6 +35,7 @@ const bundle = path.join(os.tmpdir(), `wordmaster-wordlist-${process.pid}.cjs`)
 await esbuild.build({
     stdin: {
         contents: `export { buildWordList } from './src/tools/WordList'
+export { parseDic } from './src/tools/Hunspell'
 export { solutionLemmas, verbFormsOnly } from './src/tools/Wiktionary'
 export { decodeMsgpack, zipfTable } from './src/tools/Frequency'
 export { normalizeWord } from './src/common/Engine'`,
@@ -43,7 +44,7 @@ export { normalizeWord } from './src/common/Engine'`,
     },
     bundle: true, format: 'cjs', platform: 'node', outfile: bundle, logLevel: 'error'
 })
-const { buildWordList, solutionLemmas, verbFormsOnly, decodeMsgpack, zipfTable, normalizeWord } = createRequire(import.meta.url)(bundle)
+const { buildWordList, parseDic, solutionLemmas, verbFormsOnly, decodeMsgpack, zipfTable, normalizeWord } = createRequire(import.meta.url)(bundle)
 fs.rmSync(bundle)
 
 // The whole extraction is a million lines: read as a stream, kept as text only for the lines of Spanish.
@@ -60,7 +61,7 @@ const [baseForms, forms] = buildWordList(dic, aff, verbFormsOnly(lines))
 // The candidates to a solution: RLA-ES's words that Wiktionary classes as a lemma (src/tools/Wiktionary.ts,
 // solutionLemmas; the user, 2026-12-14: «básate en Wiktionary»), each with its frequency. Which are solutions is
 // the back's, by the setting (solutionMinZipf). The rest: valid guesses.
-const lemmas = solutionLemmas(lines)
+const lemmas = solutionLemmas(lines, new Set(parseDic(dic).map(entry => entry.stem)))
 const zipf = zipfTable(decodeMsgpack(zlib.gunzipSync(fs.readFileSync(frequencies))).slice(1))
 const byWord = display => [normalizeWord(display) ?? display, display]
 const sorted = list => list.map(byWord).sort((a, b) => a[0].localeCompare(b[0])).map(([, display]) => display)
