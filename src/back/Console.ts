@@ -114,8 +114,9 @@ export const loadRlaEs = async (minZipf: number): Promise<IImportResult> => {
 /*
     The setting's frequency, applied both ways to the bundled candidates: the ones as common are solutions, the
     rest not. A mark set by hand stays as it is, either way (manual_solution). A missing bundled word comes in first
-    (loadRlaEs). The words that are no candidate — the guesses, Wiktionary's, an import's — keep their marks; the
-    calendar is not touched.
+    (loadRlaEs). RLA-ES's guesses are no solution either: a word a new version takes out of the candidates (a
+    plural, a feminine, a verb form: vieja, taxis) is unmarked too. The words of no bundled RLA-ES list —
+    Wiktionary's, an import's — keep their marks; the calendar is not touched.
 */
 export const regenerateSolutions = async (minZipf: number): Promise<void> => {
     await loadRlaEs(minZipf)
@@ -123,6 +124,7 @@ export const regenerateSolutions = async (minZipf: number): Promise<void> => {
     const words = (text: string): string[] => parseWordList(text, false)[0].map(w => w.word)
     await setSolutions(words(common), true)
     await setSolutions(words(rare), false)
+    await setSolutions(words(RLA_ES_GUESSES), false)
 }
 
 // The bundled Wiktionary list: valid guesses only; a word already a solution stays one, none becomes one.

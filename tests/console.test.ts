@@ -7,6 +7,7 @@ import { getSettings } from '../src/back/db/SettingsRepository'
 import { drawDay } from '../src/back/db/CalendarRepository'
 import { recordFinished, recordStarted } from '../src/back/db/StatsRepository'
 import { parseWordList, runCommand } from '../src/back/Console'
+import { upsertWords } from '../src/back/db/WordRepository'
 import { addDays, todayIn } from '../src/common/Days'
 import { EWordFilter, EWordmasterCommand, EWordmasterMessageSubtype, EWordmasterScope, IWordmasterRequest, IWordmasterWord, WORDMASTER_REQUEST, hasWordmasterScope } from '../src/common/WordmasterTypes'
 
@@ -220,10 +221,14 @@ test('regenerate: the setting\'s frequency applied both ways to the bundled cand
     await assert.rejects(admin(EWordmasterCommand.SET_SETTINGS, { settings: { ...settings, solutionMinZipf: 8 } }), /between 0 and 7/)
     // a guess marked by hand (Wiktionary's pesto) is no candidate: it keeps its mark
     await admin(EWordmasterCommand.SET_SOLUTION, { word: 'pesto', asSolutions: true })
+    // a solution an older version's candidates gave (taxis, a plural), now an RLA-ES guess: unmarked
+    await upsertWords([{ word: 'TAXIS', display: 'taxis', isSolution: true, manualSolution: false }])
+    assert.equal(await isSolution('TAXIS'), true)
     await admin(EWordmasterCommand.SET_SETTINGS, { settings: { ...settings, solutionMinZipf: 3 } })
     const at3 = await admin(EWordmasterCommand.REGENERATE_SOLUTIONS)
     assert.equal(at3.subtype, EWordmasterMessageSubtype.OVERVIEW)
     assert.ok((at3.counts?.solutions ?? 0) < at2 - 500, `at 3: ${at3.counts?.solutions}, at 2: ${at2}`)
+    assert.equal(await isSolution('TAXIS'), false)
     assert.equal(await isSolution('ACEBO'), false)
     assert.equal(await isSolution('AVENA'), true)
     assert.equal(await isSolution('PESTO'), true)
