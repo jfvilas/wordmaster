@@ -414,6 +414,25 @@ listas (5 letras, sin propios ni conjugaciones, Zipf de wordfreq):
 - Sin medir: en.wiktionary (sección Spanish, 1,1 GB). wordfreq sabe «cular» (Zipf 1,66) pero no es un diccionario.
 Lo que falte se mete con **Import** desde la consola.
 
+**2026-12-14 — 0.1.6 publicada: la palabra del día como la partida, y soluciones sin flexiones** (usuario: «el
+ajuste de las cuadrículas y teclado no lo has aplicado al today's word», «en las rondas de menos tries, las filas
+extra deben estar atenuadas, pero sí aparecer», «¿estamos seguros de que es todo nombre, sustantivo, verbo o adverbio
+sin declinar?» → «sí, arréglalo así»).
+- La palabra del día usa el mismo `boardFitter`/`boardArea` que la partida: el tablero llena el hueco hasta el
+  teclado y la letra crece con la casilla. Una ronda de menos intentos pinta las 6 filas, las que sobran con `row off`
+  (opacidad 0,25).
+- Candidatos a solución (`solutionLemmas`): una forma de género o verbal («Forma adjetiva», «Forma sustantiva»,
+  «Forma verbal») solo con un sentido de lema de uso en España (sin región que no sea Spain ni marca de época o
+  registro): quedan línea, clara, orina, acabe; salen vieja, entro, huele, demos. Fuera los verbos pronominales
+  (darse) y el sustantivo o adjetivo que es plural de una entrada de RLA-ES (`isPluralOfEntry`: fajas, taxis, soles;
+  antes y ellos quedan). 2 676 → 2 645 candidatos; 29 soluciones menos a Zipf 2, ninguna nueva. Siguen corta, ciega,
+  amiga, viuda… (Wiktionary les da un sentido común): se desmarcan a mano.
+- *Regenerate solutions* también desmarca las palabras que RLA-ES da como intento válido (salvo las marcadas a mano):
+  sin eso, una instalación anterior conservaría como solución las que salen de los candidatos.
+- Estudiada y descartada **rae-api.com** (no oficial): su lemario mezcla nombres propios, formas verbales y
+  femeninos (lópez, quedó, nueva con `lemma: true`) y le falta ética; no sirve ni para filtrar ni para añadir.
+Harness 114/114.
+
 **2026-12-14 — 0.1.5 publicada: la partida, sin scroll** (usuario: teclado con menos margen y separación, «el
 teclado debe ser lo último… no quiero scroll en modo partida», «esto se puede llevar a una línea sola», «las
 cuadrículas tienen que ocupar todo el espacio disponible», «que la letra crezca con la casilla»). Teclado: 4 px a
