@@ -9,8 +9,8 @@ After each attempt, every letter is marked as **in the right place** (green), **
 live, with the standings after every round.
 
 <p>
-<img src="https://raw.githubusercontent.com/jfvilas/kwirth/master/plugins/wordmaster/docs/screenshots/landing.png" alt="The page" width="260">
-<img src="https://raw.githubusercontent.com/jfvilas/kwirth/master/plugins/wordmaster/docs/screenshots/game.png" alt="A game" width="260">
+<img src="https://raw.githubusercontent.com/jfvilas/wordmaster/master/docs/screenshots/landing.png" alt="The page" width="260">
+<img src="https://raw.githubusercontent.com/jfvilas/wordmaster/master/docs/screenshots/game.png" alt="A game" width="260">
 </p>
 
 - Kwirth: https://kwirthmagnify.dev — source at https://github.com/kwirthmagnify/kwirth
@@ -123,7 +123,7 @@ player. **Your rooms**, on the party page, lists the open rooms that browser is 
 ✕ to leave it (the host closes it instead). The host may take a player out, stop a match and, once a match has
 been played, close the room. A room with no match for a day closes by itself.
 
-<img src="https://raw.githubusercontent.com/jfvilas/kwirth/master/plugins/wordmaster/docs/screenshots/room.png" alt="A room: the match set-up" width="300">
+<img src="https://raw.githubusercontent.com/jfvilas/wordmaster/master/docs/screenshots/room.png" alt="A room: the match set-up" width="300">
 
 On the board, a tap on a tile of the row being typed puts the next letter there (the arrow keys move too).
 
