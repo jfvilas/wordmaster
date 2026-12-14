@@ -399,6 +399,12 @@ actividad. Fases propuestas:
 
 ## Estado
 
+**2026-12-14 — 0.1.4 publicada: versiones al pie de Statistics** (usuario: «en la página de estadísticas que se
+imprima la versión de kwirth y la del plugin en pequeñito alineado al fondo de la pantalla», «en el juego público»).
+La página lleva las dos en `#app` (`data-version`, `data-kwirth-version`, como ya llevaba `data-title`); la de
+Kwirth es `backChannelObject.kwirthVersion`. La pantalla `#/stats` las pinta en pequeño al fondo
+(`stats-versions`); sin la del core, solo la del plugin. Sin cambios en la API ni tipos nuevos. Harness 113/113.
+
 **2026-12-14 — 0.1.3 publicada: la actualización conserva el diccionario** (usuario: «sí a las dos, y bbpm de la
 0.1.3»). La 0.1.2 añadió `manual_solution`, pero el esquema solo creaba tablas que no existían: una instalación de la
 0.1.0 o la 0.1.1 con su diccionario fallaba al actualizar («column does not exist»). Ahora `ensureSchema` añade la
