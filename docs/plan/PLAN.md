@@ -399,6 +399,21 @@ actividad. Fases propuestas:
 
 ## Estado
 
+**2026-12-14 — más diccionarios: estudiados y DESCARTADOS** (usuario: «nos quedamos como estamos»). Origen: «cular»
+(DLE) no está en ninguna lista: ni en RLA-ES es-ES ni en es.wiktionary ni en en.wiktionary. Medido contra nuestras
+listas (5 letras, sin propios ni conjugaciones, Zipf de wordfreq):
+- **Apertium** (GPL-2): 170 nuevas; **FreeLing** (AGPL): 650. Licencia incompatible con un plugin MIT que las
+  embebe; casi todo anglicismos y tecnicismos.
+- **WordNet MCR** (CC BY): 1 207 nuevas, casi todas inglés, latín científico o topónimos (una línea es un
+  significado: «desliz deslizamiento slide»); además da plurales y nombres propios como lemas. No sirve ni filtrado
+  por Wiktionary (0 nuevas: lo de Wiktionary ya está) ni para ascender a solución.
+- **Sinónimos de LibreOffice** (OpenThesaurus, LGPL 2.1): 54 nuevas, ~10-15 buenas. No compensa.
+- **Solo es-ES** (usuario): las variantes regionales de RLA-ES no se usan.
+- **DLE de la RAE**: sigue bloqueado (Cloudflare, P5); saltarlo con otro User-Agent no se hace (protección
+  deliberada y aviso legal). Lo legítimo sería su API oficial, con convenio.
+- Sin medir: en.wiktionary (sección Spanish, 1,1 GB). wordfreq sabe «cular» (Zipf 1,66) pero no es un diccionario.
+Lo que falte se mete con **Import** desde la consola.
+
 **2026-12-14 — 0.1.5 publicada: la partida, sin scroll** (usuario: teclado con menos margen y separación, «el
 teclado debe ser lo último… no quiero scroll en modo partida», «esto se puede llevar a una línea sola», «las
 cuadrículas tienen que ocupar todo el espacio disponible», «que la letra crezca con la casilla»). Teclado: 4 px a
