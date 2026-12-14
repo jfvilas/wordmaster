@@ -399,6 +399,14 @@ actividad. Fases propuestas:
 
 ## Estado
 
+**2026-12-14 — 0.1.3 publicada: la actualización conserva el diccionario** (usuario: «sí a las dos, y bbpm de la
+0.1.3»). La 0.1.2 añadió `manual_solution`, pero el esquema solo creaba tablas que no existían: una instalación de la
+0.1.0 o la 0.1.1 con su diccionario fallaba al actualizar («column does not exist»). Ahora `ensureSchema` añade la
+columna a una tabla anterior (`hasColumn` + `alterTable`); las `dle_status`/`dle_checked_at` de la 0.1.0 se quedan
+(tienen valor por defecto y nadie las lee). Test nuevo `tests/schema.test.ts`: la tabla de la 0.1.0 a mano, con su
+palabra, pasa por el esquema dos veces. Harness 112/112. Salió a la luz en dev al quitar Wordmaster de
+`kwirth-dev.json`: el back cargó la 0.1.0 instalada desde el marketplace.
+
 **2026-12-14 — 0.1.2 publicada** (usuario: «cl9 y bbpm de wordmaster»). Recoge lo de abajo desde la 0.1.1: carga
 automática del diccionario, soluciones por lema y Zipf configurable con *Regenerate solutions*, `manual_solution`,
 salto a la RAE, filtro del diccionario, calendario en dos tablas, estadísticas con la palabra del día y las tablas
