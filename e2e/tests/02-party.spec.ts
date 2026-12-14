@@ -251,7 +251,8 @@ test('a match: set up and launched by the host; a platform round, the standings 
 
     // round 1, Base: the platform's word. Carlos uses his six tries on the run's words and is shown it (D26)
     for (const p of players) await expect(p.getByTestId('party-board')).toBeVisible({ timeout: 15000 })
-    await expect(host.getByTestId('party-board')).toContainText('Round 1 · Base')
+    // the round, its countdown and STOP on one line over the board
+    await expect(host.getByTestId('party-progress')).toHaveText(/^Round 1 of \d+ · Base$/)
     for (let i = 0; i < 6; i++) await guess(carlos, E2E_PARTY_WORDS[i % E2E_PARTY_WORDS.length], i, i === 5)
     await expect(carlos.getByTestId('party-board')).toHaveCount(0, { timeout: 15000 })
     const shown = carlos.getByTestId('party-round-1').locator('a.rae')
