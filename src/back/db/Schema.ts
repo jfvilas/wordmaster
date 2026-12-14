@@ -4,8 +4,8 @@ import { provision, getDb } from './Connection'
 
 /*
     Wordmaster's schema (PRD D9). snake_case, dates as 'YYYY-MM-DD' text in the game's time zone, timestamps as
-    ISO-8601 text, create-if-not-exists, no migrations in dev (a new column means dropping its table there: the
-    next start creates it again). Never the core's ConfigMaps.
+    ISO-8601 text, create-if-not-exists. A column a published version added is added to an older table below, so
+    that an upgrade keeps its data. Never the core's ConfigMaps.
 */
 
 // The dictionary (RF15): every valid guess; the ones that may be a day's word carry is_solution.
@@ -34,6 +34,13 @@ export const ensureSchema = async (db: Knex): Promise<void> => {
             t.boolean('manual_solution').notNullable().defaultTo(false)
             t.string('created_at').notNullable()                    // ISO-8601
             t.index(['is_solution'])
+        })
+    }
+    // 0.1.2 brought manual_solution: a table made by 0.1.0 or 0.1.1 gets it here, with every word not set by hand.
+    // 0.1.0's dle_status and dle_checked_at stay where they are: they have a default and nothing reads them.
+    else if (!(await db.schema.hasColumn(TABLE_WORDS, 'manual_solution'))) {
+        await db.schema.alterTable(TABLE_WORDS, (t) => {
+            t.boolean('manual_solution').notNullable().defaultTo(false)
         })
     }
     if (!(await db.schema.hasTable(TABLE_CALENDAR))) {
