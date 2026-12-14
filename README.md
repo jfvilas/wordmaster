@@ -14,7 +14,7 @@ live, with the standings after every round.
 </p>
 
 - Kwirth: https://kwirthmagnify.dev — source at https://github.com/kwirthmagnify/kwirth
-- Plugin source: https://github.com/jfvilas/kwirth (folder `plugins/wordmaster`)
+- Plugin source: https://github.com/jfvilas/wordmaster
 - License: MIT. The Spanish word lists that come with it (RLA-ES and Wiktionary) keep their own licenses: see
   [Licenses](#licenses).
 
