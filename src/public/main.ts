@@ -19,6 +19,9 @@ import { leaveParty, renderParty, renderRoom, resyncRoom, roomInUrl } from './Pa
 
 const app = document.getElementById('app') as HTMLElement
 const TITLE = app.dataset.title ?? 'Wordmaster'
+// The plugin's version and the core's, from the page (spa/Page): the statistics screen shows them at its foot.
+const VERSION = app.dataset.version ?? ''
+const KWIRTH_VERSION = app.dataset.kwirthVersion ?? ''
 
 const PRAISE = ['Genius', 'Magnificent', 'Impressive', 'Splendid', 'Great', 'Phew']
 
@@ -153,7 +156,11 @@ const renderStats = (): void => {
     const page = el('section', 'page')
     page.appendChild(el('h2', undefined, 'Statistics'))
     page.appendChild(statsBlock(loadStats()))
-    app.replaceChildren(header('Statistics'), page)
+    // small, at the bottom of the screen; a version the page did not bring is left out
+    const versions = [VERSION ? `Wordmaster v${VERSION}` : '', KWIRTH_VERSION ? `Kwirth v${KWIRTH_VERSION}` : ''].filter(Boolean).join(' · ')
+    const footer = el('footer', 'versions', versions)
+    footer.dataset.testid = 'stats-versions'
+    app.replaceChildren(header('Statistics'), page, footer)
 }
 
 // ── Game ──────────────────────────────────────────────────────────────────────────────────────────

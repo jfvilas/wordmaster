@@ -37,8 +37,12 @@ const JS_STAMP = stampOf(SPA_JS)
 const CSS_STAMP = stampOf(SPA_CSS)
 const FAVICON_STAMP = stampOf(FAVICON_SVG)
 
-// Relative URLs on purpose: the page is always reached with its trailing slash, wherever Kwirth is published.
-export const pageHtml = (title: string): string => `<!doctype html>
+/*
+    Relative URLs on purpose: the page is always reached with its trailing slash, wherever Kwirth is published.
+    The plugin's version and the core's go to the SPA as #app's data, beside the title: the statistics screen shows
+    them at its foot. An empty kwirthVersion is a core that does not tell it.
+*/
+export const pageHtml = (title: string, version: string, kwirthVersion: string): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -51,7 +55,7 @@ export const pageHtml = (title: string): string => `<!doctype html>
 <script src="app.js?v=${JS_STAMP}" defer></script>
 </head>
 <body>
-<main id="app" data-title="${escapeHtml(title)}"></main>
+<main id="app" data-title="${escapeHtml(title)}" data-version="${escapeHtml(version)}" data-kwirth-version="${escapeHtml(kwirthVersion)}"></main>
 <noscript>Wordmaster needs JavaScript.</noscript>
 </body>
 </html>`
@@ -70,7 +74,7 @@ const protectPage = (res: Response): void => {
     res.setHeader('Cache-Control', 'no-cache')
 }
 
-export const addSpaRoutes = (router: Router, log: (text: string) => void): void => {
+export const addSpaRoutes = (router: Router, log: (text: string) => void, version: string, kwirthVersion: string): void => {
     router.get('/', async (req: Request, res: Response) => {
         // <root>/channel/wordmaster without its slash: relative URLs would point one level up.
         const [path, query] = req.originalUrl.split('?')
@@ -92,7 +96,7 @@ export const addSpaRoutes = (router: Router, log: (text: string) => void): void 
             // No database yet: the page is served anyway, and the SPA says "not ready" with the API's answer.
             log(`[wordmaster] page served without settings: ${err}`)
         }
-        res.type('html').send(pageHtml(title))
+        res.type('html').send(pageHtml(title, version, kwirthVersion))
     })
 
     const asset = (type: string, body: string) => (_req: Request, res: Response, _next: NextFunction): void => {

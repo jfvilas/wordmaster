@@ -274,6 +274,8 @@ button {
 
 .page { width: 100%; padding: 8px 4px 24px; line-height: 1.5; }
 .page h2 { font-family: var(--font); }
+/* the versions at the foot of the statistics screen: #app is a full-height column, auto pushes it down */
+.versions { margin-top: auto; padding: 8px 0; font-size: 0.7rem; color: var(--text-dim); text-align: center; }
 
 .stats { width: 100%; text-align: left; }
 .stats h2 { margin: 20px 0 8px; font-size: 0.95rem; text-align: center; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }

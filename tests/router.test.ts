@@ -34,7 +34,7 @@ before(async () => {
     await pinDay(todayIn(settings.timeZone), 'DUQUE')
     const app = express()
     app.use(`/channel/${WORDMASTER_ROUTER_ALIAS}`, buildDelegatingRouter())
-    registerRouter(buildRouter(() => {}, '9.9.9'))
+    registerRouter(buildRouter(() => {}, '9.9.9', '0.6.31'))
     server = app.listen(0)
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/channel/${WORDMASTER_ROUTER_ALIAS}`
 })
@@ -145,7 +145,7 @@ test('rate limit: past the limit of the settings, 429 (RF14)', async () => {
     await saveSettings({ ...settings, rateLimitPerMinute: 3 }, 'test')
     forgetSettings()
     // a fresh router: a fresh window, not the requests of the tests above
-    registerRouter(buildRouter(() => {}, '9.9.9'))
+    registerRouter(buildRouter(() => {}, '9.9.9', '0.6.31'))
     try {
         const statuses: number[] = []
         for (let i = 0; i < 5; i++) statuses.push((await fetch(`${base}${API_V1}/today`)).status)
@@ -195,6 +195,10 @@ test('page: the title is the settings\' one, escaped', async () => {
     }
 })
 
+test('page: the plugin\'s version and the core\'s, for the statistics screen', async () => {
+    assert.match(await (await fetch(`${base}/`)).text(), /<main id="app" data-title="[^"]*" data-version="9\.9\.9" data-kwirth-version="0\.6\.31"><\/main>/)
+})
+
 test('page: the script, the styles and the artwork, with their types', async () => {
     for (const [file, type] of [['app.js', 'application/javascript'], ['app.css', 'text/css'], ['landing.svg', 'image/svg+xml'], ['favicon.svg', 'image/svg+xml']]) {
         const res = await fetch(`${base}/${file}`)
@@ -220,6 +224,8 @@ test('page: switched off, 503 (RF18)', async () => {
 })
 
 test('hot reload: the mounted router serves the latest registered one', async () => {
-    registerRouter(buildRouter(() => {}, '10.0.0'))
+    registerRouter(buildRouter(() => {}, '10.0.0', ''))
     assert.deepEqual(await (await fetch(`${base}/health`)).json(), { ok: true, version: '10.0.0' })
+    // a core that does not tell its version: the page carries it empty, the SPA leaves it out
+    assert.match(await (await fetch(`${base}/`)).text(), /data-version="10\.0\.0" data-kwirth-version=""/)
 })

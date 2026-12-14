@@ -109,7 +109,7 @@ const addRoomRoutes = (api: Router, log: (text: string) => void): void => {
     })
 }
 
-export const buildRouter = (log: (text: string) => void, version: string): Router => {
+export const buildRouter = (log: (text: string) => void, version: string, kwirthVersion: string): Router => {
     const router = Router()
 
     // The limit follows the settings (RF18) without a restart; until they are read, the default of a fresh install.
@@ -175,6 +175,6 @@ export const buildRouter = (log: (text: string) => void, version: string): Route
 
     router.use(API_V1, api)
     // The public mobile SPA (F3): the page, its script, its styles and the landing artwork.
-    addSpaRoutes(router, log)
+    addSpaRoutes(router, log, version, kwirthVersion)
     return router
 }

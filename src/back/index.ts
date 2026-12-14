@@ -45,7 +45,7 @@ export class WordmasterChannel implements IChannel {
     constructor(clusterInfo: unknown, backChannelObject: IBackChannelObject) {
         this.clusterInfo = clusterInfo
         this.backChannelObject = backChannelObject
-        registerRouter(buildRouter(this.logWarning, __WORDMASTER_VERSION__))
+        registerRouter(buildRouter(this.logWarning, __WORDMASTER_VERSION__, backChannelObject.kwirthVersion ?? ''))
         // F6: the rooms' clock (deadlines of the turns and rounds) and their retention (D24)
         replaceRoomTicker(this.logWarning)
     }
