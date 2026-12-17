@@ -397,6 +397,20 @@ actividad. Fases propuestas:
 - **c)** IdP de Kwirth (D36). ⛔ Depende de un cambio en el core (acceso a los IdP para los plugins): otro
   producto y otra sesión.
 
+### V2.2 — Modo de party «Minus 1» (usuario 2026-12-17: «abandonamos… déjalo anotado para V2») — PENDIENTE
+Como Base pero con una letra y un intento menos: tablero de 4×5 (5 filas, no 6 con una atenuada), puntúa como Base
+(N a todo el que acierta a tiempo), palabra sorteada entre las soluciones de 4 letras; Proposed sigue en 5. Se aparcó
+por el diccionario: hoy todo es de 5 letras (`WORD_LENGTH`), así que exige:
+- **Generador** (`tools/rla-es.mjs`, `buildWordList`, `buildWiktionaryGuesses`): sacar también las de 4 letras con las
+  mismas reglas (lemas de Wiktionary, sin plurales/femeninos/formas verbales, Zipf configurable).
+- **Datos**: misma tabla `wordmaster_words` (la longitud es la de la palabra); filtrar por 5 el sorteo de la palabra
+  del día, Overview y estadísticas; *Regenerate* para las dos longitudes; Import acepta 4 y 5.
+- **Party/UI**: `WORD_LENGTH` deja de ser constante en tablero, teclado, cursor, validación de intentos y animaciones;
+  la ronda persiste su longitud.
+- **Tipos propuestos, SIN validar**: `EPartyMode.MINUS_ONE = 'minus-one'` (tras BASE: los bloques van en el orden del
+  enum) e `IRoundView.length: number` (5, o 4 en MINUS_ONE); `IMatchConfig.rounds` gana la clave sola.
+- Abierto: filtro por longitud en la lista de palabras de la consola.
+
 ## Estado
 
 **2026-12-14 — más diccionarios: estudiados y DESCARTADOS** (usuario: «nos quedamos como estamos»). Origen: «cular»
