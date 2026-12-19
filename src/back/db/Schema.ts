@@ -32,16 +32,26 @@ export const ensureSchema = async (db: Knex): Promise<void> => {
             t.boolean('is_solution').notNullable().defaultTo(false)
             // set by hand in the console: what Regenerate, the bundled loads and an import never change
             t.boolean('manual_solution').notNullable().defaultTo(false)
+            // how many times it was used: party rounds played, days drawn or pinned; the draws take the least used
+            t.integer('times_used').notNullable().defaultTo(0)
             t.string('created_at').notNullable()                    // ISO-8601
             t.index(['is_solution'])
         })
     }
-    // 0.1.2 brought manual_solution: a table made by 0.1.0 or 0.1.1 gets it here, with every word not set by hand.
-    // 0.1.0's dle_status and dle_checked_at stay where they are: they have a default and nothing reads them.
-    else if (!(await db.schema.hasColumn(TABLE_WORDS, 'manual_solution'))) {
-        await db.schema.alterTable(TABLE_WORDS, (t) => {
-            t.boolean('manual_solution').notNullable().defaultTo(false)
-        })
+    else {
+        // 0.1.2 brought manual_solution: a table made by 0.1.0 or 0.1.1 gets it here, with every word not set by hand.
+        // 0.1.0's dle_status and dle_checked_at stay where they are: they have a default and nothing reads them.
+        if (!(await db.schema.hasColumn(TABLE_WORDS, 'manual_solution'))) {
+            await db.schema.alterTable(TABLE_WORDS, (t) => {
+                t.boolean('manual_solution').notNullable().defaultTo(false)
+            })
+        }
+        // 0.1.7 brought times_used: an older table gets it here, every word never used.
+        if (!(await db.schema.hasColumn(TABLE_WORDS, 'times_used'))) {
+            await db.schema.alterTable(TABLE_WORDS, (t) => {
+                t.integer('times_used').notNullable().defaultTo(0)
+            })
+        }
     }
     if (!(await db.schema.hasTable(TABLE_CALENDAR))) {
         await db.schema.createTable(TABLE_CALENDAR, (t) => {

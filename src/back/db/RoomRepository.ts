@@ -1,6 +1,7 @@
 import { ERoomStatus, IRoomSummary } from '../../common/WordmasterTypes'
-import { IStoredRoom, nextDeadline, summaryOf } from '../party/RoomEngine'
+import { IStoredRoom, closedRounds, nextDeadline, summaryOf } from '../party/RoomEngine'
 import { getDb } from './Connection'
+import { addUses } from './WordRepository'
 import { TABLE_ROOMS } from './Schema'
 
 /*
@@ -47,8 +48,13 @@ export const withRoom = async <T>(token: string, change: (room: IStoredRoom) => 
         const row: { state_json: string } | undefined = await trx(TABLE_ROOMS).select('state_json').where({ token }).forUpdate().first()
         if (!row) return undefined
         const room = JSON.parse(row.state_json) as IStoredRoom
+        const played = closedRounds(room)
         const [changed, result] = change(room)
-        if (changed) await trx(TABLE_ROOMS).where({ token }).update(columnsOf(room))
+        if (changed) {
+            await trx(TABLE_ROOMS).where({ token }).update(columnsOf(room))
+            // the rounds this change closed: their words are used once more, in the same transaction
+            await addUses([...closedRounds(room)].filter(([key]) => !played.has(key)).map(([, word]) => word), trx)
+        }
         return { room, changed, result }
     })
 

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType } from '@kwirthmagnify/kwirth-common'
 import { setupPgTest } from './pg-setup'
 import { ensureSchemaOnce } from '../src/back/db/Schema'
-import { drawPartyWords, upsertWords } from '../src/back/db/WordRepository'
+import { addUses, drawPartyWords, upsertWords } from '../src/back/db/WordRepository'
+import { getDb } from '../src/back/db/Connection'
+import { TABLE_WORDS } from '../src/back/db/Schema'
 import { getSettings, saveSettings } from '../src/back/db/SettingsRepository'
 import { readRoom, withRoom } from '../src/back/db/RoomRepository'
 import { forgetSettings } from '../src/back/api/Answers'
@@ -13,7 +15,7 @@ import {
     answerRoom, forgetCreations, publish, streamStart, subscribe, sweepRooms, tickRooms
 } from '../src/back/party/Rooms'
 import {
-    EApiError, EGuessRejection, EMatchStatus, EPartyMode, ERoomStatus, ERoundStatus, EWordmasterCommand, IApiErrorBody,
+    EApiError, EGuessRejection, EMatchStatus, EPartyMode, EProposedBy, ERoomStatus, ERoundStatus, EWordmasterCommand, IApiErrorBody,
     IPartyGuessReply, IRoomEntry, IRoomView, IWordmasterRequest, WORDMASTER_REQUEST
 } from '../src/common/WordmasterTypes'
 
@@ -55,11 +57,22 @@ before(async () => {
 })
 after(async () => { await pg.cleanup() })
 
-test('the draw for a match: solutions only, none excluded, all different', async () => {
+// How many times a word was used (times_used).
+const usesOf = async (word: string): Promise<number> =>
+    Number((await getDb()(TABLE_WORDS).select('times_used').where({ word }).first())?.times_used)
+
+test('the draw for a match: solutions only, none excluded, all different, the least used first', async () => {
     const words = await drawPartyWords(5, [])
     assert.deepEqual(words.map(w => w.word).sort(), ['DUQUE', 'GATOS'])
     assert.deepEqual((await drawPartyWords(5, ['DUQUE'])).map(w => w.word), ['GATOS'])
     assert.deepEqual(await drawPartyWords(0, []), [])
+    // DUQUE used once more than GATOS: GATOS is always the one, then DUQUE
+    await addUses(['DUQUE'])
+    for (let i = 0; i < 5; i++) assert.deepEqual((await drawPartyWords(2, [])).map(w => w.word), ['GATOS', 'DUQUE'])
+    // a word twice, twice; then both as used as each other again
+    await addUses(['GATOS', 'GATOS'])
+    assert.deepEqual([await usesOf('DUQUE'), await usesOf('GATOS')], [1, 2])
+    await addUses(['DUQUE'])
 })
 
 test('a room by its token and its short code; the host launches a match; it is played and scored', async () => {
@@ -81,7 +94,8 @@ test('a room by its token and its short code; the host launches a match; it is p
     error(await answerLaunch(log, token, bea.playerId, { rounds: { [EPartyMode.BASE]: 1 } }, T0), 403, EApiError.FORBIDDEN)
     error(await answerLaunch(log, token, host.playerId, { rounds: {} }, T0), 400, EApiError.BAD_REQUEST)
     error(await answerLaunch(log, token, host.playerId, { rounds: { [EPartyMode.BASE]: 3 } }, T0), 409, EApiError.CONFLICT)
-    const launched = view(await answerLaunch(log, token, host.playerId, { rounds: { [EPartyMode.PROPOSED]: 1, [EPartyMode.BASE]: 1 } }, T0))
+    error(await answerLaunch(log, token, host.playerId, { rounds: { [EPartyMode.BASE]: 1 }, proposedBy: 'everyone' }, T0), 400, EApiError.BAD_REQUEST)
+    const launched = view(await answerLaunch(log, token, host.playerId, { rounds: { [EPartyMode.BASE]: 1 }, proposedBy: EProposedBy.HOST }, T0))
     assert.equal(launched.match?.status, EMatchStatus.PLAYING)
     assert.deepEqual(launched.match?.rounds.map(r => r.mode), [EPartyMode.BASE, EPartyMode.PROPOSED])
     assert.equal(launched.match?.rounds[0].status, ERoundStatus.PLAYING)
@@ -98,7 +112,10 @@ test('a room by its token and its short code; the host launches a match; it is p
     assert.equal(wrong.room.match?.rounds[0].word, undefined)
     // the word of the round, as the back holds it: the tests may look, the players may not
     const secret = (await readRoom(token))?.matches[0].rounds[0].word as string
+    const secretUses = await usesOf(secret)
     for (const p of [host, bea, carlos]) assert.equal(((await answerPartyGuess(log, token, p.playerId, 1, { guess: secret }, later(3))).body as IPartyGuessReply).accepted, true)
+    // the round played (closed): its word used once more, once
+    assert.equal(await usesOf(secret), secretUses + 1)
     // all won: BASE gives N = 3 each; the pause, then the PROPOSED round by the ticker
     const paused = view(await answerRoom(log, token, carlos.playerId, later(3)))
     assert.deepEqual(paused.match?.rounds[0].results.map(r => r.points), [3, 3, 3])
@@ -107,6 +124,7 @@ test('a room by its token and its short code; the host launches a match; it is p
     assert.equal(await tickRooms(later(14)), 1)
     const turn = view(await answerRoom(log, token, host.playerId, later(14))).match?.rounds[1]
     assert.equal(turn?.status, ERoundStatus.PROPOSING)
+    assert.equal(turn?.proposerSeat, host.room.me.seat, 'proposed by the host')
     const proposer = [host, bea, carlos].find(p => p.room.me.seat === turn?.proposerSeat) as IRoomEntry
     const players = [host, bea, carlos].filter(p => p !== proposer)
     error(await answerPropose(log, token, players[0].playerId, { word: 'duque' }, later(15)), 409, EApiError.CONFLICT)
@@ -115,12 +133,15 @@ test('a room by its token and its short code; the host launches a match; it is p
     assert.equal(view(await answerPropose(log, token, proposer.playerId, { word: 'ARBOL' }, later(16))).match?.rounds[1].word?.display, 'árbol')
     assert.equal(((await answerPartyGuess(log, token, players[0].playerId, 2, { guess: 'Árbol' }, later(17))).body as IPartyGuessReply).room.match?.rounds[1].word?.word, 'ARBOL')
     // the other one never plays: the ticker closes the round at its deadline; the match is over, the room open
+    assert.equal(await usesOf('ARBOL'), 0, 'not before its round is played')
     assert.equal(await tickRooms(later(16 + 181)), 1)
+    assert.equal(await usesOf('ARBOL'), 1, 'a proposed word too')
     const done = view(await answerRoom(log, token, host.playerId, later(200)))
     assert.equal(done.match?.status, EMatchStatus.FINISHED)
     assert.equal(done.status, ERoomStatus.OPEN)
     assert.equal(done.history.length, 1)
     assert.deepEqual(done.lastConfig?.rounds, { [EPartyMode.BASE]: 1, [EPartyMode.FEWEST]: 0, [EPartyMode.FASTEST]: 0, [EPartyMode.SHRINKING]: 0, [EPartyMode.PROPOSED]: 1 })
+    assert.equal(done.lastConfig?.proposedBy, EProposedBy.HOST)
     // a new player comes in between matches
     entry(await answerJoin(log, { room: host.room.code, name: 'Dani' }, later(201)))
 })
@@ -129,7 +150,8 @@ test('stop a match and close the room, by the host', async () => {
     forgetCreations()
     const host = entry(await answerCreate(log, { name: 'Ana' }, 'ip-9', T0))
     const bea = entry(await answerJoin(log, { room: host.room.token, name: 'Bea' }, T0))
-    view(await answerLaunch(log, host.room.token, host.playerId, { rounds: { [EPartyMode.PROPOSED]: 2 } }, T0))
+    const launched = view(await answerLaunch(log, host.room.token, host.playerId, { rounds: {}, proposedBy: EProposedBy.EACH_PLAYER }, T0))
+    assert.deepEqual(launched.match?.rounds.map(r => r.proposerSeat).sort(), [1, 2], 'one round per player')
     error(await answerCancelMatch(log, host.room.token, bea.playerId, T0), 403, EApiError.FORBIDDEN)
     const stopped = view(await answerCancelMatch(log, host.room.token, host.playerId, later(1)))
     assert.equal(stopped.match?.status, EMatchStatus.CANCELLED)
@@ -199,7 +221,7 @@ test('console (RF27): the list, open first; an admin closes a room and its match
     forgetCreations()
     const host = entry(await answerCreate(log, { name: 'Zoe' }, 'ip-7', T0))
     entry(await answerJoin(log, { room: host.room.token, name: 'Yago' }, T0))
-    view(await answerLaunch(log, host.room.token, host.playerId, { rounds: { [EPartyMode.PROPOSED]: 1 } }, T0))
+    view(await answerLaunch(log, host.room.token, host.playerId, { rounds: {}, proposedBy: EProposedBy.HOST }, T0))
     const listed = await runCommand(consoleReq(EWordmasterCommand.LIST_ROOMS), false, 'viewer')
     const mine = listed.rooms?.find(r => r.token === host.room.token)
     assert.deepEqual({ ...mine, createdAt: undefined, lastActivityAt: undefined }, {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setupPgTest } from './pg-setup'
 import { provision, getDb } from '../src/back/db/Connection'
 import { ensureSchema, TABLE_WORDS } from '../src/back/db/Schema'
-import { getWord, setSolution } from '../src/back/db/WordRepository'
+import { addUses, getWord, setSolution } from '../src/back/db/WordRepository'
 
 /*
     An upgrade keeps its data: the dictionary a published version made gets the columns a later one added.
@@ -40,4 +40,16 @@ test('schema: 0.1.0\'s dictionary gets manual_solution, keeps its words and its 
     await ensureSchema(db)
     await setSolution('CAMPO', false)
     assert.equal((await getWord('CAMPO'))?.isSolution, false)
+})
+
+test('schema: 0.1.2\'s dictionary (manual_solution, no times_used) gets times_used, every word never used', async () => {
+    const db = getDb()
+    await db.schema.alterTable(TABLE_WORDS, (t) => { t.dropColumn('times_used') })
+    assert.equal(await db.schema.hasColumn(TABLE_WORDS, 'times_used'), false)
+    await ensureSchema(db)
+    assert.equal(await db.schema.hasColumn(TABLE_WORDS, 'times_used'), true)
+    assert.equal(Number((await db(TABLE_WORDS).select('times_used').where({ word: 'CAMPO' }).first())?.times_used), 0)
+    await addUses(['CAMPO'])
+    await ensureSchema(db)
+    assert.equal(Number((await db(TABLE_WORDS).select('times_used').where({ word: 'CAMPO' }).first())?.times_used), 1, 'a second start keeps the count')
 })

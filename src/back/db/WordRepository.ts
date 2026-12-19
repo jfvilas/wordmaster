@@ -1,3 +1,4 @@
+import type { Knex } from '@kwirthmagnify/kwirth-common-sql/back'
 import { EWordFilter, IWordmasterWord } from '../../common/WordmasterTypes'
 import { IDrawnWord } from '../party/RoomEngine'
 import { getDb } from './Connection'
@@ -107,9 +108,10 @@ export const countWords = async (): Promise<{ words: number, solutions: number }
 }
 
 /*
-    F6b: the words of a party match's rounds, as the day's draw takes them: solutions at random, never one of the
-    calendar (a match never spoils a day) nor one in 'exclude' (the room's words already played). All different;
-    fewer than asked if the dictionary has no more.
+    F6b: the words of a party match's rounds, as the day's draw takes them: the solutions used the fewest times
+    (times_used; at random among the ones used as many times), never one of the calendar (a match never spoils a day)
+    nor one in 'exclude' (the room's words already played). All different; fewer than asked if the dictionary has no
+    more.
 */
 export const drawPartyWords = async (count: number, exclude: string[]): Promise<IDrawnWord[]> => {
     if (count <= 0) return []
@@ -119,6 +121,17 @@ export const drawPartyWords = async (count: number, exclude: string[]): Promise<
         .where('is_solution', true)
         .whereNotIn('word', db(TABLE_CALENDAR).select('word'))
         .whereNotIn('word', exclude)
+        .orderBy('times_used')
         .orderByRaw('random()')
         .limit(count)
+}
+
+/*
+    A use more of each word (the user, 2026-12-19: «cuando se usa una palabra hay que añadir un +1»): a party round
+    played, a day's word drawn or pinned. 'db' is the transaction the use is part of, if any. A word twice, twice.
+*/
+export const addUses = async (words: string[], db: Knex = getDb()): Promise<void> => {
+    const times = new Map<string, number>()
+    for (const word of words) times.set(word, (times.get(word) ?? 0) + 1)
+    for (const [word, n] of times) await db(TABLE_WORDS).where({ word }).increment('times_used', n)
 }

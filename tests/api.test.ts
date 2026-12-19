@@ -1,8 +1,9 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { setupPgTest } from './pg-setup'
-import { ensureSchemaOnce } from '../src/back/db/Schema'
-import { getWord, upsertWords, countWords } from '../src/back/db/WordRepository'
+import { ensureSchemaOnce, TABLE_WORDS } from '../src/back/db/Schema'
+import { getDb } from '../src/back/db/Connection'
+import { addUses, getWord, upsertWords, countWords } from '../src/back/db/WordRepository'
 import { drawDay, getDay, pinDay, listDays } from '../src/back/db/CalendarRepository'
 import { getStats } from '../src/back/db/StatsRepository'
 import { getSettings, saveSettings } from '../src/back/db/SettingsRepository'
@@ -30,6 +31,10 @@ before(async () => {
     today = todayIn((await getSettings(NOW)).timeZone, NOW)
 })
 after(async () => { await pg.cleanup() })
+
+// How many times a word was used (times_used).
+const usesOf = async (w: string): Promise<number> =>
+    Number((await getDb()(TABLE_WORDS).select('times_used').where({ word: w }).first())?.times_used)
 
 // The word of the day must never be in an answer before the game is over (D4).
 const leaks = (body: unknown, solution: string): boolean => JSON.stringify(body).toLowerCase().includes(solution.toLowerCase())
@@ -173,9 +178,13 @@ test('calendar: a draw takes a solution never used, keeps it, and runs out (D5)'
     assert.equal(drawn?.word, 'NIÑOS')      // DUQUE is today's and ARBOL yesterday's
     assert.equal(drawn?.pinned, false)
     assert.deepEqual(await drawDay(tomorrow), drawn)
+    // the day drawn and the days pinned: each word used once; asking again for a day uses nothing
+    assert.deepEqual([await usesOf('NIÑOS'), await usesOf('DUQUE'), await usesOf('ARBOL')], [1, 1, 1])
     assert.equal(await drawDay(addDays(today, 2)), undefined)
     assert.equal((await listDays(addDays(today, -1), tomorrow)).map(d => d.word).join(','), 'ARBOL,DUQUE,NIÑOS')
 })
+
+const SIX = ['MANOS', 'PISOS', 'LAPIZ', 'RATON', 'CEJAS', 'NUBES']
 
 test('calendar: requests drawing the same day at once all get the same word', async () => {
     await upsertWords(['manos', 'pisos', 'lápiz', 'ratón', 'cejas', 'nubes'].map(d => word(d, true)))
@@ -184,10 +193,31 @@ test('calendar: requests drawing the same day at once all get the same word', as
     const words = new Set(draws.map(d => d?.word))
     assert.equal(words.size, 1)
     assert.equal((await getDay(day))?.word, draws[0]?.word)
+    // used once, not once per request
+    const uses = await Promise.all(SIX.map(usesOf))
+    assert.equal(uses.reduce((a, b) => a + b, 0), 1)
 })
 
 test('calendar: a word is never two days\' word', async () => {
     await assert.rejects(pinDay(addDays(today, 20), 'DUQUE'))
+    assert.equal(await usesOf('DUQUE'), 1, 'a pin refused uses nothing')
+})
+
+test('calendar: a pin uses its word; the one it replaces, once less; a draw takes the least used', async () => {
+    const taken = (await getDay(addDays(today, 10)))?.word
+    const free = SIX.filter(w => w !== taken)
+    const day = addDays(today, 30)
+    await pinDay(day, free[0])
+    await pinDay(day, free[0])
+    assert.equal(await usesOf(free[0]), 1, 'the same word again: nothing')
+    await pinDay(day, free[1])
+    assert.deepEqual([await usesOf(free[0]), await usesOf(free[1])], [0, 1])
+    // the free solutions but one used: the draw takes that one
+    const rest = free.filter(w => w !== free[1])
+    await addUses(rest.slice(0, -1))
+    const drawn = await drawDay(addDays(today, 40))
+    assert.equal(drawn?.word, rest[rest.length - 1])
+    assert.equal(await usesOf(rest[rest.length - 1]), 1)
 })
 
 test('switched off: the API answers DISABLED (RF18)', async () => {

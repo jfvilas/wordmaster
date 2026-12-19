@@ -1,6 +1,7 @@
 import { ICalendarDay } from '../../common/WordmasterTypes'
 import { getDb } from './Connection'
 import { TABLE_CALENDAR, TABLE_WORDS } from './Schema'
+import { addUses } from './WordRepository'
 
 // A calendar day is stored without its game #: it depends on the start date in the settings, and is added on the
 // way out (Omit<ICalendarDay, 'number'>).
@@ -17,10 +18,11 @@ export const getDay = async (date: string): Promise<Omit<ICalendarDay, 'number'>
 
 /*
     D5: the day's word, drawing it the first time the day is asked for. The draw is among the solutions that have
-    never been a day's word, at random. It is stored at once: the day stays fixed even if the dictionary changes
-    later. Two requests drawing at the same moment are settled by the keys: the date is unique (the second insert
-    does nothing and both read the first's word) and so is the word (a clash with another day is drawn again).
-    undefined: there is no solution left to draw.
+    never been a day's word, the ones used the fewest times (times_used; at random among the ones used as many
+    times), and the one drawn is used once more. It is stored at once: the day stays fixed even if the dictionary
+    changes later. Two requests drawing at the same moment are settled by the keys: the date is unique (the second
+    insert does nothing and both read the first's word) and so is the word (a clash with another day is drawn
+    again). undefined: there is no solution left to draw.
 */
 export const drawDay = async (date: string): Promise<Omit<ICalendarDay, 'number'> | undefined> => {
     for (let attempt = 0; attempt < DRAW_ATTEMPTS; attempt++) {
@@ -31,13 +33,18 @@ export const drawDay = async (date: string): Promise<Omit<ICalendarDay, 'number'
             .select('word')
             .where('is_solution', true)
             .whereNotIn('word', db(TABLE_CALENDAR).select('word'))
+            .orderBy('times_used')
             .orderByRaw('random()')
             .first()
         if (!candidate) return undefined
-        await db(TABLE_CALENDAR)
-            .insert({ date, word: candidate.word, pinned: false, assigned_at: new Date().toISOString() })
-            .onConflict()
-            .ignore()
+        await db.transaction(async trx => {
+            const inserted: { word: string }[] = await trx(TABLE_CALENDAR)
+                .insert({ date, word: candidate.word, pinned: false, assigned_at: new Date().toISOString() })
+                .onConflict()
+                .ignore()
+                .returning('word')
+            if (inserted.length) await addUses([candidate.word], trx)
+        })
     }
     return getDay(date)
 }
@@ -58,11 +65,18 @@ export const listDays = async (from: string, to: string): Promise<Omit<ICalendar
 
 /*
     RF16: an admin fixes the word of a FUTURE day (the caller checks that it is future and a solution). It replaces
-    a drawn or pinned word of that day. The word may not be another day's (D5): the unique key refuses it.
+    a drawn or pinned word of that day. The word may not be another day's (D5): the unique key refuses it. The word
+    pinned is used once more; the one it replaces, once less (it will not be that day's).
 */
 export const pinDay = async (date: string, word: string): Promise<void> => {
-    await getDb()(TABLE_CALENDAR)
-        .insert({ date, word, pinned: true, assigned_at: new Date().toISOString() })
-        .onConflict('date')
-        .merge(['word', 'pinned', 'assigned_at'])
+    await getDb().transaction(async trx => {
+        const old: { word: string } | undefined = await trx(TABLE_CALENDAR).select('word').where({ date }).forUpdate().first()
+        if (old?.word === word) return
+        await trx(TABLE_CALENDAR)
+            .insert({ date, word, pinned: true, assigned_at: new Date().toISOString() })
+            .onConflict('date')
+            .merge(['word', 'pinned', 'assigned_at'])
+        await addUses([word], trx)
+        if (old) await trx(TABLE_WORDS).where({ word: old.word }).where('times_used', '>', 0).decrement('times_used', 1)
+    })
 }
