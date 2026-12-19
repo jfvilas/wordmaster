@@ -413,6 +413,15 @@ por el diccionario: hoy todo es de 5 letras (`WORD_LENGTH`), así que exige:
 
 ## Estado
 
+**2026-12-19 — 0.1.8 en dev, sin publicar: Your word con un select, versiones en How to play** (usuario: «en el móvil
+el texto se sale de los botones, creo que es mejor poner un select con las 3 opciones … la versión sale en la página
+de stats, pero debería salir en el de how to play»):
+- `proposedChoice` (Party.ts) es un `<select class="choice">` Off / Host / Each player (testid `party-proposed`); el
+  tope de `MAX_ROUNDS` se comprueba al cambiar y devuelve el valor anterior con un toast. Medido a 360 px: cabe con
+  cualquiera de las tres opciones, sin desbordar.
+- El pie `Wordmaster vX · Kwirth vY` pasa de Statistics a How to play (testid `help-versions`).
+- e2e 02-party 5/5; harness 118/118.
+
 **2026-12-19 — 0.1.7 publicada: Your word por el host o por cada jugador, y palabras por uso** (usuario: «haz bbpm de
 la 0.1.7»;
 «your word … donde solo propone el dueño de la sala, y your word con un game por jugador de sala»; «no quiero que sea
