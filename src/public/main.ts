@@ -147,7 +147,11 @@ const renderHelp = (): void => {
     page.appendChild(exampleRow('GATOS', 3, EHint.ABSENT))
     page.appendChild(el('p', undefined, 'O is not in the word.'))
     page.appendChild(el('p', undefined, 'A guess that is not a word does not use a try. There is a new word every day, the same for everybody.'))
-    app.replaceChildren(header('How to play'), page)
+    // the versions, small, at the bottom of the screen; a version the page did not bring is left out
+    const versions = [VERSION ? `Wordmaster v${VERSION}` : '', KWIRTH_VERSION ? `Kwirth v${KWIRTH_VERSION}` : ''].filter(Boolean).join(' · ')
+    const footer = el('footer', 'versions', versions)
+    footer.dataset.testid = 'help-versions'
+    app.replaceChildren(header('How to play'), page, footer)
 }
 
 // ── Statistics screen ─────────────────────────────────────────────────────────────────────────────
@@ -156,11 +160,7 @@ const renderStats = (): void => {
     const page = el('section', 'page')
     page.appendChild(el('h2', undefined, 'Statistics'))
     page.appendChild(statsBlock(loadStats()))
-    // small, at the bottom of the screen; a version the page did not bring is left out
-    const versions = [VERSION ? `Wordmaster v${VERSION}` : '', KWIRTH_VERSION ? `Kwirth v${KWIRTH_VERSION}` : ''].filter(Boolean).join(' · ')
-    const footer = el('footer', 'versions', versions)
-    footer.dataset.testid = 'stats-versions'
-    app.replaceChildren(header('Statistics'), page, footer)
+    app.replaceChildren(header('Statistics'), page)
 }
 
 // ── Game ──────────────────────────────────────────────────────────────────────────────────────────
