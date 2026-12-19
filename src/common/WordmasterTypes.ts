@@ -100,6 +100,12 @@ export enum EPartyMode {
     PROPOSED = 'proposed'           // BASE with a player's word (checked, no suggestions): N to everyone who wins
 }
 
+// Who writes the words of a match's Your word block (PROPOSED) (the user, 2026-12-19).
+export enum EProposedBy {
+    HOST = 'host',                  // one round: the host writes the word, the rest guess it
+    EACH_PLAYER = 'each-player'     // one round per player of the match, each writes one word, in random order
+}
+
 export enum ERoomStatus {
     OPEN = 'open',                  // players join; matches are played
     CLOSED = 'closed'               // by the host, the console, or a day with no match
@@ -138,10 +144,12 @@ export interface ICreateRoomRequest {
     blocks, one per mode, in the enum's order; 1..50 rounds in all.
 */
 export interface IMatchConfig {
-    // rounds of each mode but SHRINKING, played in blocks in the enum's order; 0 leaves it out
-    rounds: Record<EPartyMode, number>      // SHRINKING ignored
+    // rounds of each mode but SHRINKING and PROPOSED, played in blocks in the enum's order; 0 leaves it out
+    rounds: Record<EPartyMode, number>      // SHRINKING and PROPOSED ignored: set by 'shrinking' and 'proposedBy'
     // SHRINKING: the tries of each of its rounds, from {6,5,4,3,2}, none twice, played from more to fewer
     shrinking: number[]
+    // PROPOSED: who writes its words; HOST one round, EACH_PLAYER one per player of the match. Absent: no Your word block
+    proposedBy?: EProposedBy
     playSeconds?: number            // each round's max time: 180 by default
     proposeSeconds?: number         // PROPOSED rounds: 60 by default
     pauseSeconds?: number           // the standings between rounds: 10 by default

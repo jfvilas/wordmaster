@@ -1,5 +1,5 @@
 import {
-    EApiError, EHint, EMatchStatus, EPartyMode, EPlayState, ERoomStatus, ERoundStatus, ICreateRoomRequest, IMatchConfig,
+    EApiError, EHint, EMatchStatus, EPartyMode, EPlayState, EProposedBy, ERoomStatus, ERoundStatus, ICreateRoomRequest, IMatchConfig,
     IMatchSummary, IMatchView, IPartyGame, IRoomPlayer, IRoomSummary, IRoomView, IRoundResult, IRoundView, IStanding,
     MAX_ATTEMPTS
 } from '../../common/WordmasterTypes'
@@ -58,10 +58,13 @@ export interface IRoundPoints {
     points: number
 }
 
+// A match's set-up, checked: every default filled in; proposedBy stays optional (absent: no Your word block).
+export type TMatchConfig = Required<Omit<IMatchConfig, 'proposedBy'>> & Pick<IMatchConfig, 'proposedBy'>
+
 export interface IStoredMatch {
     number: number
     status: EMatchStatus
-    config: Required<IMatchConfig>
+    config: TMatchConfig            // rounds[PROPOSED]: the Your word rounds it was launched with
     seats: number[]
     rounds: IStoredRound[]
     startedAt: string
@@ -79,7 +82,7 @@ export interface IStoredRoom {
     lastActivityAt: string          // a day after it with no match playing, the room closes
     players: IStoredPlayer[]
     matches: IStoredMatch[]         // oldest first
-    lastConfig?: Required<IMatchConfig>
+    lastConfig?: TMatchConfig
 }
 
 // A word for a round, as the dictionary has it.
@@ -133,25 +136,46 @@ const SHRINKING_TRIES = [6, 5, 4, 3, 2]
 // The rounds of a mode, checked: a whole number from 0 (missing is 0).
 const roundsOfMode = (value: unknown, mode: EPartyMode): number => inRange(value, 0, [0, MAX_ROUNDS], `The rounds of ${mode}`)
 
+const PROPOSED_BY = Object.values(EProposedBy) as string[]
+
+const totalRounds = (rounds: Record<EPartyMode, number>): number => MODE_ORDER.reduce((sum, mode) => sum + rounds[mode], 0)
+
 /*
-    A match's set-up, checked, with its defaults filled in: the rounds of each mode (SHRINKING's, as many as its tries)
-    and SHRINKING's tries from more to fewer.
+    A match's set-up, checked, with its defaults filled in: the rounds of each mode (SHRINKING's, as many as its tries;
+    PROPOSED's, 1 with a proposedBy and 0 without: EACH_PLAYER's become one per player at the launch) and SHRINKING's
+    tries from more to fewer.
 */
-export const matchConfig = (raw: unknown): Required<IMatchConfig> => {
+export const matchConfig = (raw: unknown): TMatchConfig => {
     const config = (raw ?? {}) as Partial<Record<keyof IMatchConfig, unknown>>
     const given = (typeof config.rounds === 'object' && config.rounds !== null ? config.rounds : {}) as Partial<Record<EPartyMode, unknown>>
     const shrinking = config.shrinking === undefined ? [] : config.shrinking
     if (!Array.isArray(shrinking) || shrinking.some(t => !SHRINKING_TRIES.includes(t as number)) || new Set(shrinking).size !== shrinking.length) {
         refuse(400, EApiError.BAD_REQUEST, `The shrinking rounds: their tries, from ${SHRINKING_TRIES.join(', ')}, none twice`)
     }
+    if (config.proposedBy !== undefined && !PROPOSED_BY.includes(config.proposedBy as string)) {
+        refuse(400, EApiError.BAD_REQUEST, `Who proposes the Your word rounds: one of ${PROPOSED_BY.join(', ')}`)
+    }
+    const proposedBy = config.proposedBy as EProposedBy | undefined
     const tries = SHRINKING_TRIES.filter(t => (shrinking as number[]).includes(t))
     const rounds = {} as Record<EPartyMode, number>
-    for (const mode of MODE_ORDER) rounds[mode] = mode === EPartyMode.SHRINKING ? tries.length : roundsOfMode(given[mode], mode)
-    const total = MODE_ORDER.reduce((sum, mode) => sum + rounds[mode], 0)
+    for (const mode of MODE_ORDER) {
+        switch (mode) {
+            case EPartyMode.SHRINKING:
+                rounds[mode] = tries.length
+                break
+            case EPartyMode.PROPOSED:
+                rounds[mode] = proposedBy ? 1 : 0
+                break
+            default:
+                rounds[mode] = roundsOfMode(given[mode], mode)
+        }
+    }
+    const total = totalRounds(rounds)
     if (total < 1 || total > MAX_ROUNDS) refuse(400, EApiError.BAD_REQUEST, `The rounds: from 1 to ${MAX_ROUNDS} in all`)
     return {
         rounds,
         shrinking: tries,
+        ...(proposedBy ? { proposedBy } : {}),
         playSeconds: inRange(config.playSeconds, DEFAULT_PLAY_SECONDS, PLAY_RANGE, 'The time of a round (seconds)'),
         proposeSeconds: inRange(config.proposeSeconds, DEFAULT_PROPOSE_SECONDS, PROPOSE_RANGE, 'The time to propose (seconds)'),
         pauseSeconds: inRange(config.pauseSeconds, DEFAULT_PAUSE_SECONDS, PAUSE_RANGE, 'The pause between rounds (seconds)')
@@ -159,13 +183,13 @@ export const matchConfig = (raw: unknown): Required<IMatchConfig> => {
 }
 
 // The match's rounds in order (their mode and tries): a block per mode, in the enum's order; SHRINKING's with the tries chosen.
-export const roundPlan = (config: Required<IMatchConfig>): Pick<IStoredRound, 'mode' | 'maxAttempts'>[] =>
+export const roundPlan = (config: TMatchConfig): Pick<IStoredRound, 'mode' | 'maxAttempts'>[] =>
     MODE_ORDER.flatMap((mode): Pick<IStoredRound, 'mode' | 'maxAttempts'>[] => mode === EPartyMode.SHRINKING
         ? config.shrinking.map(maxAttempts => ({ mode, maxAttempts }))
         : Array.from({ length: config.rounds[mode] }, () => ({ mode, maxAttempts: MAX_ATTEMPTS })))
 
 // The rounds whose word the platform draws (all but PROPOSED): how many words a launch needs.
-export const drawnRounds = (config: Required<IMatchConfig>): number => roundPlan(config).filter(r => r.mode !== EPartyMode.PROPOSED).length
+export const drawnRounds = (config: TMatchConfig): number => roundPlan(config).filter(r => r.mode !== EPartyMode.PROPOSED).length
 
 // ── Creating and joining (RF20–RF22) ──────────────────────────────────────────────────────────────
 
@@ -219,30 +243,40 @@ export const playingMatch = (room: IStoredRoom): IStoredMatch | undefined => {
     return last?.status === EMatchStatus.PLAYING ? last : undefined
 }
 
+// The words of the rounds played (closed) in the room, by '<match>/<round>'.
+export const closedRounds = (room: IStoredRoom): Map<string, string> =>
+    new Map(room.matches.flatMap(m => m.rounds
+        .filter(r => r.status === ERoundStatus.CLOSED && r.word)
+        .map((r): [string, string] => [`${m.number}/${r.number}`, r.word as string])))
+
 // The words already played in the room: a launch draws others.
-export const wordsPlayed = (room: IStoredRoom): string[] =>
-    room.matches.flatMap(m => m.rounds.filter(r => r.status === ERoundStatus.CLOSED && r.word).map(r => r.word as string))
+export const wordsPlayed = (room: IStoredRoom): string[] => [...closedRounds(room).values()]
 
 /*
     The host sets up a match and launches it (F6b): it is played by the players in the room now. 'words' are the
     platform's words for the rounds that are not PROPOSED (drawnRounds() of them, all different); 'shuffle' draws the
-    order in which the players propose, injected so that the tests know it.
+    order in which the players propose (EACH_PLAYER), injected so that the tests know it. The Your word block is the
+    host's one round (HOST) or one round per player of the match, each proposing once (EACH_PLAYER).
 */
-export const launchMatch = (room: IStoredRoom, playerId: string, config: Required<IMatchConfig>, words: IDrawnWord[], now: Date, shuffle: <T>(items: T[]) => T[]): IStoredMatch => {
-    requireHost(room, playerId)
+export const launchMatch = (room: IStoredRoom, playerId: string, setUp: TMatchConfig, words: IDrawnWord[], now: Date, shuffle: <T>(items: T[]) => T[]): IStoredMatch => {
+    const host = requireHost(room, playerId)
     requireOpen(room)
     if (playingMatch(room)) refuse(409, EApiError.CONFLICT, 'A match is being played: wait for it to end, or stop it')
     const players = active(room)
     // the host may play alone; Your word needs somebody else to guess the word
-    if (config.rounds[EPartyMode.PROPOSED] > 0 && players.length < 2) refuse(409, EApiError.CONFLICT, 'Your word rounds need two players at least')
-    if (words.length < drawnRounds(config)) refuse(409, EApiError.CONFLICT, 'The dictionary has not enough solutions for so many rounds')
+    if (setUp.proposedBy && players.length < 2) refuse(409, EApiError.CONFLICT, 'Your word rounds need two players at least')
     const seats = players.map(p => p.seat)
-    const proposers = shuffle(seats)
+    let proposers: number[] = []
+    if (setUp.proposedBy === EProposedBy.HOST) proposers = [host.seat]
+    else if (setUp.proposedBy === EProposedBy.EACH_PLAYER) proposers = shuffle(seats)
+    const config: TMatchConfig = { ...setUp, rounds: { ...setUp.rounds, [EPartyMode.PROPOSED]: proposers.length } }
+    if (totalRounds(config.rounds) > MAX_ROUNDS) refuse(409, EApiError.CONFLICT, `With one Your word round per player, the rounds are more than ${MAX_ROUNDS}`)
+    if (words.length < drawnRounds(config)) refuse(409, EApiError.CONFLICT, 'The dictionary has not enough solutions for so many rounds')
     let drawn = 0
     let proposed = 0
     const rounds: IStoredRound[] = roundPlan(config).map(({ mode, maxAttempts }, i) => {
         const round: IStoredRound = { number: i + 1, mode, maxAttempts, status: ERoundStatus.WAITING, sitOut: [], plays: [], points: [] }
-        if (mode === EPartyMode.PROPOSED) round.proposerSeat = proposers[proposed++ % proposers.length]
+        if (mode === EPartyMode.PROPOSED) round.proposerSeat = proposers[proposed++]
         else {
             round.word = words[drawn].word
             round.display = words[drawn++].display

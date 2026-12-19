@@ -1,5 +1,5 @@
 import {
-    EApiError, EMatchStatus, EPartyMode, EPlayState, ERoomStatus, ERoundStatus, IApiErrorBody, IMatchConfig, IMatchView,
+    EApiError, EMatchStatus, EPartyMode, EPlayState, EProposedBy, ERoomStatus, ERoundStatus, IApiErrorBody, IMatchConfig, IMatchView,
     IPartyGuessReply, IRoomEntry, IRoomView, IRoundView, IStanding, MAX_ATTEMPTS, WORD_LENGTH
 } from '../common/WordmasterTypes'
 import { normalizeWord } from '../common/Engine'
@@ -32,8 +32,15 @@ const MODE_HELP: Record<EPartyMode, string> = {
     [EPartyMode.FEWEST]: 'Fewer tries, more points.',
     [EPartyMode.FASTEST]: 'Sooner, more points: only the time counts.',
     [EPartyMode.SHRINKING]: 'Fewer tries, more points; mark the tries of each round, played from more to fewer.',
-    [EPartyMode.PROPOSED]: 'In turns, a player writes the word for the others; who gets it in time scores the same.'
+    [EPartyMode.PROPOSED]: 'A player writes the word for the others: the host, one round; or each player, a round each. Who gets it in time scores the same.'
 }
+
+// Who writes the Your word words: undefined, none (no Your word rounds).
+const PROPOSED_LABEL: [EProposedBy | undefined, string][] = [
+    [undefined, 'Off'],
+    [EProposedBy.HOST, 'Host'],
+    [EProposedBy.EACH_PLAYER, 'Each player']
+]
 
 const STATE_LABEL: Record<EPlayState, string> = {
     [EPlayState.SITTING_OUT]: 'sits out',
@@ -443,13 +450,32 @@ const setupOf = (view: IRoomView): IMatchConfig => {
     return setup
 }
 
-// The rounds of a set-up, in all.
-const totalOf = (config: IMatchConfig): number => MODES.reduce((sum, m) => sum + (m === EPartyMode.SHRINKING ? config.shrinking.length : config.rounds[m]), 0)
+// The Your word rounds of a set-up: the host's one, or one per player in the room.
+const proposedRounds = (config: IMatchConfig, players: number): number => {
+    switch (config.proposedBy) {
+        case EProposedBy.HOST:
+            return 1
+        case EProposedBy.EACH_PLAYER:
+            return players
+        default:
+            return 0
+    }
+}
+
+// The rounds of a set-up, in all, with these players in the room.
+const totalOf = (config: IMatchConfig, players: number): number => MODES.reduce((sum, m) => {
+    switch (m) {
+        case EPartyMode.SHRINKING:
+            return sum + config.shrinking.length
+        case EPartyMode.PROPOSED:
+            return sum + proposedRounds(config, players)
+        default:
+            return sum + config.rounds[m]
+    }
+}, 0)
 
 // A mode's rounds: − n +, from 0 to what is left of MAX_ROUNDS.
-// 'enabled' false: the mode cannot be played now (Your word, alone): 0 rounds, and no buttons.
-const stepper = (config: IMatchConfig, mode: EPartyMode, changed: () => void, enabled = true): HTMLElement => {
-    if (!enabled) config.rounds[mode] = 0
+const stepper = (config: IMatchConfig, mode: EPartyMode, players: number, changed: () => void): HTMLElement => {
     const box = el('div', 'stepper')
     const value = el('span', 'stepper-value', String(config.rounds[mode]))
     value.dataset.testid = `party-rounds-${mode}`
@@ -461,11 +487,10 @@ const stepper = (config: IMatchConfig, mode: EPartyMode, changed: () => void, en
     }
     const less = button('step', '−', () => { if (config.rounds[mode] > 0) set(config.rounds[mode] - 1) }, `Fewer ${MODE_LABEL[mode]} rounds`)
     const more = button('step', '+', () => {
-        if (totalOf(config) >= MAX_ROUNDS) toast(`${MAX_ROUNDS} rounds at most`)
+        if (totalOf(config, players) >= MAX_ROUNDS) toast(`${MAX_ROUNDS} rounds at most`)
         else set(config.rounds[mode] + 1)
     }, `More ${MODE_LABEL[mode]} rounds`)
-    less.disabled = !enabled || config.rounds[mode] <= 0
-    more.disabled = !enabled
+    less.disabled = config.rounds[mode] <= 0
     less.dataset.testid = `party-rounds-${mode}-less`
     more.dataset.testid = `party-rounds-${mode}-more`
     box.append(less, value, more)
@@ -473,12 +498,12 @@ const stepper = (config: IMatchConfig, mode: EPartyMode, changed: () => void, en
 }
 
 // SHRINKING's rounds: the tries of each, the ones the host marks; played from more to fewer.
-const shrinkingTries = (config: IMatchConfig, changed: () => void): HTMLElement => {
+const shrinkingTries = (config: IMatchConfig, players: number, changed: () => void): HTMLElement => {
     const box = el('div', 'tries')
     for (const t of SHRINKING_TRIES) {
         const chip = button('chip', String(t), () => {
             const on = !config.shrinking.includes(t)
-            if (on && totalOf(config) >= MAX_ROUNDS) {
+            if (on && totalOf(config, players) >= MAX_ROUNDS) {
                 toast(`${MAX_ROUNDS} rounds at most`)
                 return
             }
@@ -496,6 +521,39 @@ const shrinkingTries = (config: IMatchConfig, changed: () => void): HTMLElement 
 }
 
 /*
+    PROPOSED's rounds: who writes the words, one of Off, Host (one round) and Each player (one round each).
+    'enabled' false: it cannot be played now (alone): Off, and no choice.
+*/
+const proposedChoice = (config: IMatchConfig, players: number, changed: () => void, enabled: boolean): HTMLElement => {
+    if (!enabled) config.proposedBy = undefined
+    const box = el('div', 'tries')
+    const chips: HTMLButtonElement[] = []
+    const paint = (): void => PROPOSED_LABEL.forEach(([by], i) => {
+        chips[i].classList.toggle('selected', config.proposedBy === by)
+        chips[i].setAttribute('aria-pressed', String(config.proposedBy === by))
+    })
+    for (const [by, label] of PROPOSED_LABEL) {
+        const chip = button('chip', label, () => {
+            const before = config.proposedBy
+            config.proposedBy = by
+            if (totalOf(config, players) > MAX_ROUNDS) {
+                config.proposedBy = before
+                toast(`${MAX_ROUNDS} rounds at most`)
+                return
+            }
+            paint()
+            changed()
+        }, `Your word: ${label}`)
+        chip.disabled = !enabled
+        chip.dataset.testid = `party-proposed-${by ?? 'off'}`
+        chips.push(chip)
+        box.appendChild(chip)
+    }
+    paint()
+    return box
+}
+
+/*
     F6b: the host sets up the next match (as the last one, to begin with) and launches it: the rounds of each mode,
     in blocks in the table's order, are played to the end, with nothing else to set up.
 */
@@ -509,13 +567,13 @@ const matchSetup = (view: IRoomView): [HTMLElement, HTMLElement] => {
     const proposeField = field('Seconds to propose', numberInput(config.proposeSeconds ?? 60, 15, 3600, 'party-propose-seconds', n => { config.proposeSeconds = n }))
     const launch = button('primary', 'LAUNCH', () => void act('/matches', config))
     launch.dataset.testid = 'party-launch'
-    // the time to propose, only with Your word rounds; the launch, with one round at least
-    const changed = (): void => {
-        proposeField.hidden = config.rounds[EPartyMode.PROPOSED] === 0
-        launch.disabled = totalOf(config) === 0
-    }
     // the host may play alone; Your word needs somebody else to guess the word
     const players = view.players.filter(p => !p.removed).length
+    // the time to propose, only with Your word rounds; the launch, with one round at least
+    const changed = (): void => {
+        proposeField.hidden = config.proposedBy === undefined
+        launch.disabled = totalOf(config, players) === 0
+    }
     const modes = el('div', 'modes')
     for (const m of MODES) {
         const alone = m === EPartyMode.PROPOSED && players < 2
@@ -525,7 +583,16 @@ const matchSetup = (view: IRoomView): [HTMLElement, HTMLElement] => {
         text.appendChild(el('strong', undefined, MODE_LABEL[m]))
         text.appendChild(el('span', 'hint', alone ? 'With two players at least.' : MODE_HELP[m]))
         row.appendChild(text)
-        row.appendChild(m === EPartyMode.SHRINKING ? shrinkingTries(config, changed) : stepper(config, m, changed, !alone))
+        switch (m) {
+            case EPartyMode.SHRINKING:
+                row.appendChild(shrinkingTries(config, players, changed))
+                break
+            case EPartyMode.PROPOSED:
+                row.appendChild(proposedChoice(config, players, changed, !alone))
+                break
+            default:
+                row.appendChild(stepper(config, m, players, changed))
+        }
         modes.appendChild(row)
     }
     box.appendChild(modes)

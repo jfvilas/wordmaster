@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    IDrawnWord, IStoredRoom, IStoredRound, RoomError, advance, cancelMatch, closeByHost, drawnRounds, guessWord, joinRoom, leaveRoom,
+    IDrawnWord, IStoredRoom, IStoredRound, RoomError, advance, cancelMatch, closeByHost, closedRounds, drawnRounds, guessWord, joinRoom, leaveRoom,
     launchMatch, matchConfig, newRoom, nextDeadline, proposeWord, removePlayer, roundPoints, standingsOf, summaryOf,
     viewFor, wordsPlayed
 } from '../src/back/party/RoomEngine'
-import { EApiError, EMatchStatus, EPartyMode, EPlayState, ERoomStatus, ERoundStatus } from '../src/common/WordmasterTypes'
+import { EApiError, EMatchStatus, EPartyMode, EPlayState, EProposedBy, ERoomStatus, ERoundStatus } from '../src/common/WordmasterTypes'
 
 /*
     F6 (F6b): the room engine, pure (PRD §11, D19, D21, D26). Players: A (host, seat 1), B (seat 2), C (seat 3); the
@@ -27,9 +27,10 @@ const room3 = (): IStoredRoom => {
     return room
 }
 
-// A match with 'rounds' rounds of each of 'modes' (none SHRINKING: see its own test).
+// A match with 'rounds' rounds of each of 'modes' (none SHRINKING: see its own test); PROPOSED's, one per player.
 const launch = (room: IStoredRoom, modes: EPartyMode[], rounds: number, at = T0): void => {
-    launchMatch(room, A, matchConfig({ rounds: Object.fromEntries(modes.map(m => [m, rounds])) }), WORDS, at, same)
+    const proposedBy = modes.includes(EPartyMode.PROPOSED) ? EProposedBy.EACH_PLAYER : undefined
+    launchMatch(room, A, matchConfig({ rounds: Object.fromEntries(modes.map(m => [m, rounds])), proposedBy }), WORDS, at, same)
 }
 
 const refusal = (run: () => unknown, error: EApiError, text: RegExp): void => {
@@ -61,11 +62,17 @@ test('create and join: only a name; whenever the room is open; unique names; a f
     assert.equal(viewFor(three, 'd', after(1)).match?.rounds[0].results.some(r => r.seat === 4), false)
 })
 
-test('the set-up: rounds per mode, shrinking\'s tries from more to fewer, defaults, and what is refused', () => {
-    assert.deepEqual(matchConfig({ rounds: { [EPartyMode.PROPOSED]: 2, [EPartyMode.BASE]: 3, [EPartyMode.SHRINKING]: 9 }, shrinking: [2, 6, 4] }), {
-        rounds: { [EPartyMode.BASE]: 3, [EPartyMode.FEWEST]: 0, [EPartyMode.FASTEST]: 0, [EPartyMode.SHRINKING]: 3, [EPartyMode.PROPOSED]: 2 },
-        shrinking: [6, 4, 2], playSeconds: 180, proposeSeconds: 60, pauseSeconds: 10
+test('the set-up: rounds per mode, shrinking\'s tries from more to fewer, who proposes, defaults, and what is refused', () => {
+    // PROPOSED's rounds come from proposedBy (1 until the launch), never from rounds
+    assert.deepEqual(matchConfig({ rounds: { [EPartyMode.PROPOSED]: 2, [EPartyMode.BASE]: 3, [EPartyMode.SHRINKING]: 9 }, shrinking: [2, 6, 4], proposedBy: EProposedBy.EACH_PLAYER }), {
+        rounds: { [EPartyMode.BASE]: 3, [EPartyMode.FEWEST]: 0, [EPartyMode.FASTEST]: 0, [EPartyMode.SHRINKING]: 3, [EPartyMode.PROPOSED]: 1 },
+        shrinking: [6, 4, 2], proposedBy: EProposedBy.EACH_PLAYER, playSeconds: 180, proposeSeconds: 60, pauseSeconds: 10
     })
+    // without proposedBy, no Your word block, whatever rounds says
+    const none = matchConfig({ rounds: { [EPartyMode.PROPOSED]: 2, [EPartyMode.BASE]: 1 } })
+    assert.equal(none.rounds[EPartyMode.PROPOSED], 0)
+    assert.equal('proposedBy' in none, false)
+    assert.equal(matchConfig({ rounds: {}, proposedBy: EProposedBy.HOST }).rounds[EPartyMode.PROPOSED], 1, 'Your word alone is a match too')
     // shrinking alone is a match too
     assert.equal(matchConfig({ rounds: {}, shrinking: [3] }).rounds[EPartyMode.SHRINKING], 1)
     const bad = (raw: unknown, text: RegExp): void => refusal(() => matchConfig(raw), EApiError.BAD_REQUEST, text)
@@ -83,8 +90,11 @@ test('the set-up: rounds per mode, shrinking\'s tries from more to fewer, defaul
     bad({ rounds: { [EPartyMode.BASE]: 2 }, playSeconds: 10 }, /time of a round/)
     bad({ rounds: { [EPartyMode.BASE]: 2 }, pauseSeconds: 500 }, /pause/)
     bad(undefined, /1 to 50 in all/)
+    bad({ rounds: { [EPartyMode.BASE]: 1 }, proposedBy: 'everyone' }, /Who proposes/)
+    bad({ rounds: { [EPartyMode.BASE]: 1 }, proposedBy: 1 }, /Who proposes/)
+    bad({ rounds: { [EPartyMode.BASE]: 50 }, proposedBy: EProposedBy.HOST }, /1 to 50 in all/)
     // the platform's words: every round but the PROPOSED ones
-    assert.equal(drawnRounds(matchConfig({ rounds: { [EPartyMode.BASE]: 3, [EPartyMode.PROPOSED]: 2 }, shrinking: [5, 3] })), 5)
+    assert.equal(drawnRounds(matchConfig({ rounds: { [EPartyMode.BASE]: 3 }, shrinking: [5, 3], proposedBy: EProposedBy.EACH_PLAYER })), 5)
 })
 
 test('launch: only the host, alone too (Your word: two players), enough words, one match at a time; the rounds in blocks, in the modes\' order', () => {
@@ -101,8 +111,9 @@ test('launch: only the host, alone too (Your word: two players), enough words, o
     refusal(() => launchMatch(room, B, matchConfig({ rounds: { [EPartyMode.BASE]: 1 } }), WORDS, T0, same), EApiError.FORBIDDEN, /host/)
     refusal(() => launchMatch(room, A, matchConfig({ rounds: { [EPartyMode.BASE]: 8 } }), WORDS, T0, same), EApiError.CONFLICT, /enough solutions/)
     const config = matchConfig({
-        rounds: { [EPartyMode.PROPOSED]: 3, [EPartyMode.FASTEST]: 1, [EPartyMode.BASE]: 2, [EPartyMode.FEWEST]: 1 },
-        shrinking: [3, 5]
+        rounds: { [EPartyMode.FASTEST]: 1, [EPartyMode.BASE]: 2, [EPartyMode.FEWEST]: 1 },
+        shrinking: [3, 5],
+        proposedBy: EProposedBy.EACH_PLAYER
     })
     launchMatch(room, A, config, WORDS, T0, same)
     const rounds = roundsOf(room)
@@ -118,7 +129,8 @@ test('launch: only the host, alone too (Your word: two players), enough words, o
     assert.equal(rounds[0].status, ERoundStatus.PLAYING)
     assert.equal(rounds[0].deadline, after(180).toISOString())
     assert.equal(nextDeadline(room), after(180).toISOString())
-    assert.deepEqual(room.lastConfig, config)
+    // what was played: EACH_PLAYER, one round per player of the match
+    assert.deepEqual(room.lastConfig, { ...config, rounds: { ...config.rounds, [EPartyMode.PROPOSED]: 3 } })
     refusal(() => launch(room, [EPartyMode.BASE], 1), EApiError.CONFLICT, /being played/)
     // D26: nobody sees a word that is not theirs to see, nor any id
     const seen = JSON.stringify(viewFor(room, B, T0))
@@ -242,6 +254,38 @@ test('proposed: the proposer writes it and sits it out; out of time, the turn is
     assert.equal(room.matches[0].status, EMatchStatus.FINISHED)
     assert.deepEqual(standingsOf(room.matches[0]), [{ seat: 2, points: 2, place: 1 }, { seat: 3, points: 2, place: 1 }, { seat: 1, points: 0, place: 3 }])
     assert.equal(viewFor(room, A, after(100)).match?.rounds[1].proposerSeat, 2)
+})
+
+test('proposed by: the host, one round; each player, one round each in the shuffle\'s order; at most 50 rounds with them', () => {
+    const host = room3()
+    launchMatch(host, A, matchConfig({ rounds: { [EPartyMode.BASE]: 1 }, proposedBy: EProposedBy.HOST }), WORDS, T0, same)
+    assert.deepEqual(roundsOf(host).map(r => [r.mode, r.proposerSeat]), [[EPartyMode.BASE, undefined], [EPartyMode.PROPOSED, 1]])
+    assert.equal(host.lastConfig?.rounds[EPartyMode.PROPOSED], 1)
+    const each = room3()
+    const reversed = <T>(items: T[]): T[] => [...items].reverse()
+    launchMatch(each, A, matchConfig({ rounds: {}, proposedBy: EProposedBy.EACH_PLAYER }), WORDS, T0, reversed)
+    assert.deepEqual(roundsOf(each).map(r => r.proposerSeat), [3, 2, 1])
+    // 48 + 3 players: 51
+    const many: IDrawnWord[] = Array.from({ length: 48 }, (_, i) => ({ word: `W${i}`, display: `w${i}` }))
+    refusal(() => launchMatch(room3(), A, matchConfig({ rounds: { [EPartyMode.BASE]: 48 }, proposedBy: EProposedBy.EACH_PLAYER }), many, T0, same), EApiError.CONFLICT, /more than 50/)
+    launchMatch(room3(), A, matchConfig({ rounds: { [EPartyMode.BASE]: 48 }, proposedBy: EProposedBy.HOST }), many, T0, same)
+})
+
+test('closed rounds: the words of the rounds played, by match and round; not the ones skipped or still to play', () => {
+    const room = room3()
+    launch(room, [EPartyMode.BASE, EPartyMode.PROPOSED], 1)
+    assert.deepEqual([...closedRounds(room)], [])
+    for (const id of [A, B, C]) guessWord(room, id, 1, 'DUQUE', after(1))
+    assert.deepEqual([...closedRounds(room)], [['1/1', 'DUQUE']])
+    // seat 1 proposes, seat 2 gives no word in time
+    advance(room, after(11))
+    proposeWord(room, A, { word: 'GATOS', display: 'gatos' }, after(12))
+    for (const id of [B, C]) guessWord(room, id, 2, 'GATOS', after(13))
+    advance(room, after(23))
+    advance(room, after(84))
+    assert.equal(roundsOf(room)[2].status, ERoundStatus.SKIPPED)
+    assert.deepEqual([...closedRounds(room)], [['1/1', 'DUQUE'], ['1/2', 'GATOS']])
+    assert.deepEqual(wordsPlayed(room), ['DUQUE', 'GATOS'])
 })
 
 test('remove: out of the match playing (the round no longer waits for them), and of the standings', () => {

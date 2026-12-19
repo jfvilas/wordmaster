@@ -1,5 +1,5 @@
 import {
-    EApiError, EGuessRejection, EHint, EMatchStatus, EPartyMode, ERoomStatus, ERoundStatus, MAX_ATTEMPTS, PLAYER_HEADER,
+    EApiError, EGuessRejection, EHint, EMatchStatus, EPartyMode, EProposedBy, ERoomStatus, ERoundStatus, MAX_ATTEMPTS, PLAYER_HEADER,
     ROOMS, WORD_LENGTH
 } from '../../common/WordmasterTypes'
 import { MAX_ROUNDS } from '../party/RoomEngine'
@@ -185,11 +185,15 @@ export const openApiFor = (serverUrl: string) => ({
                     rounds: {
                         type: 'object',
                         properties: Object.fromEntries(Object.values(EPartyMode).map(m => [m, { type: 'integer', minimum: 0, maximum: MAX_ROUNDS }])),
-                        description: `The rounds of each mode; missing or 0 leaves it out. '${EPartyMode.SHRINKING}' is ignored: see shrinking`
+                        description: `The rounds of each mode; missing or 0 leaves it out. '${EPartyMode.SHRINKING}' and '${EPartyMode.PROPOSED}' are ignored: see shrinking and proposedBy`
                     },
                     shrinking: {
                         type: 'array', uniqueItems: true, items: { type: 'integer', enum: [6, 5, 4, 3, 2] },
                         description: 'The shrinking rounds: the tries of each, played from more to fewer'
+                    },
+                    proposedBy: {
+                        type: 'string', enum: Object.values(EProposedBy),
+                        description: `Who writes the words of the ${EPartyMode.PROPOSED} rounds: '${EProposedBy.HOST}', one round; '${EProposedBy.EACH_PLAYER}', one round per player of the match, in random order. Missing: no ${EPartyMode.PROPOSED} rounds`
                     },
                     playSeconds: { type: 'integer', description: 'Each round\'s max time: 180 by default' },
                     proposeSeconds: { type: 'integer', description: 'PROPOSED rounds: the time to give the word, 60 by default' },
