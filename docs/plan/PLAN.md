@@ -422,7 +422,8 @@ usada el menor número de veces»; tipos VALIDADOS: «los tipos valen»).
   bloque Your word). `rounds[PROPOSED]` se ignora como `rounds[SHRINKING]`: `matchConfig` lo pone a 1 con
   `proposedBy` y a 0 sin él; el lanzamiento lo fija a las rondas jugadas (1 con HOST, una por jugador con
   EACH_PLAYER, en orden barajado) y así queda en `lastConfig`. Más de 50 rondas con EACH_PLAYER: 409. Alias interno
-  `TMatchConfig` (la config validada: `Required<>` salvo `proposedBy`, que sigue opcional) — PENDIENTE de validar.
+  `TMatchConfig` (la config validada: `Required<>` salvo `proposedBy`, que sigue opcional) — VALIDADO (usuario,
+  2026-12-19: «el tipo TMatchConfig vale»).
 - **Pantalla**: el selector numérico de Your word pasa a chips **Off / Host / Each player**; el total cuenta una ronda
   por jugador de la sala con Each player; solo, deshabilitado en Off. Una sala con un `lastConfig` anterior se lee
   como Off.
