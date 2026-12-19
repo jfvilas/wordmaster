@@ -413,7 +413,8 @@ por el diccionario: hoy todo es de 5 letras (`WORD_LENGTH`), así que exige:
 
 ## Estado
 
-**2026-12-19 — 0.1.7 (en dev, SIN publicar): Your word por el host o por cada jugador, y palabras por uso** (usuario:
+**2026-12-19 — 0.1.7 publicada: Your word por el host o por cada jugador, y palabras por uso** (usuario: «haz bbpm de
+la 0.1.7»;
 «your word … donde solo propone el dueño de la sala, y your word con un game por jugador de sala»; «no quiero que sea
 aleatorio … cuando se usa una palabra hay que añadir en la base de datos un +1 … se propone siempre la que haya sido
 usada el menor número de veces»; tipos VALIDADOS: «los tipos valen»).
