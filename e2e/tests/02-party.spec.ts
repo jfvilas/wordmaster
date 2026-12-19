@@ -172,6 +172,12 @@ test.afterAll(async () => {
 
 test('a room: the host creates it, one joins by the link, one types the code; everybody sees everybody live', async ({ browser }) => {
     const host = await newPlayer(browser)
+    // How to play carries the versions at its foot; Statistics, none
+    await host.goto(`${publicUrl}#/help`)
+    await expect(host.getByTestId('help-versions')).toHaveText(/^Wordmaster v\d+\.\d+\.\d+ · Kwirth v\S+$/)
+    await host.goto(`${publicUrl}#/stats`)
+    await expect(host.getByRole('heading', { level: 2, name: 'Statistics' })).toBeVisible()
+    await expect(host.locator('footer.versions')).toHaveCount(0)
     await host.goto(publicUrl)
     await host.getByTestId('landing-party').click()
     await typeName(host, 'Ana e2e')
@@ -187,9 +193,8 @@ test('a room: the host creates it, one joins by the link, one types the code; ev
     // alone, the host may launch a match and play it alone, but with no Your word rounds
     await expect(host.getByTestId('party-setup')).toBeVisible()
     await expect(host.getByTestId('party-launch')).toBeEnabled()
-    await expect(host.getByTestId('party-proposed-host')).toBeDisabled()
-    await expect(host.getByTestId('party-proposed-each-player')).toBeDisabled()
-    await expect(host.getByTestId('party-proposed-off')).toHaveAttribute('aria-pressed', 'true')
+    await expect(host.getByTestId('party-proposed')).toBeDisabled()
+    await expect(host.getByTestId('party-proposed')).toHaveValue('')
     await expect(host.getByTestId('party-mode-proposed')).toContainText('With two players at least')
     // nothing played yet: the room cannot be closed by its host
     await expect(host.getByRole('button', { name: 'CLOSE THE ROOM' })).toHaveCount(0)
@@ -216,7 +221,7 @@ test('a room: the host creates it, one joins by the link, one types the code; ev
 
     // the host's list grows by itself (server-sent events)
     for (const p of [host, bea, carlos]) await expect(p.getByTestId('party-players').locator('li')).toHaveCount(3, { timeout: 15000 })
-    await expect(host.getByTestId('party-proposed-host')).toBeEnabled()
+    await expect(host.getByTestId('party-proposed')).toBeEnabled()
     // only the host sets up matches
     for (const p of [bea, carlos]) {
         await expect(p.getByTestId('party-setup')).toHaveCount(0)
@@ -244,11 +249,10 @@ test('a match: set up and launched by the host; a platform round, the standings 
     await expect(host.getByTestId('party-rounds-base')).toHaveText('5')
     await expect(host.getByTestId('party-propose-seconds')).toBeHidden()
     for (let i = 0; i < 4; i++) await host.getByTestId('party-rounds-base-less').click()
-    await host.getByTestId('party-proposed-host').click()
+    await host.getByTestId('party-proposed').selectOption({ label: 'Host' })
     await expect(host.getByTestId('party-propose-seconds')).toBeVisible()
     await expect(host.getByTestId('party-rounds-base')).toHaveText('1')
-    await expect(host.getByTestId('party-proposed-host')).toHaveAttribute('aria-pressed', 'true')
-    await expect(host.getByTestId('party-proposed-off')).toHaveAttribute('aria-pressed', 'false')
+    await expect(host.getByTestId('party-proposed')).toHaveValue('host')
     await host.getByTestId('party-pause-seconds').fill('8')
     await host.getByTestId('party-launch').click()
     for (const p of players) await expect(roomOf(p)).toHaveAttribute('data-match', 'playing', { timeout: 15000 })
@@ -330,7 +334,7 @@ test('a match: set up and launched by the host; a platform round, the standings 
     }
     // the next match's set-up starts as the last one was
     await expect(host.getByTestId('party-rounds-base')).toHaveText('1')
-    await expect(host.getByTestId('party-proposed-host')).toHaveAttribute('aria-pressed', 'true')
+    await expect(host.getByTestId('party-proposed')).toHaveValue('host')
     await expect(host.getByTestId('party-rounds-fewest')).toHaveText('0')
     // a match played: now the host may close the room (only the host)
     await expect(host.getByRole('button', { name: 'CLOSE THE ROOM' })).toBeVisible()
@@ -346,7 +350,7 @@ test('console (RF27): the room listed with its match; another launched; an admin
 
     // a match needs a round: none chosen, no launch
     await host.getByTestId('party-rounds-base-less').click()
-    await host.getByTestId('party-proposed-off').click()
+    await host.getByTestId('party-proposed').selectOption({ label: 'Off' })
     await expect(host.getByTestId('party-rounds-base-less')).toBeDisabled()
     await expect(host.getByTestId('party-propose-seconds')).toBeHidden()
     await expect(host.getByTestId('party-launch')).toBeDisabled()
@@ -358,8 +362,8 @@ test('console (RF27): the room listed with its match; another launched; an admin
     await expect(host.getByTestId('party-shrinking-3')).toHaveAttribute('aria-pressed', 'false')
     await expect(host.getByTestId('party-launch')).toBeDisabled()
     // a second match, Your word by each player only (one round each): it is on when the admin closes the room
-    await host.getByTestId('party-proposed-each-player').click()
-    await expect(host.getByTestId('party-proposed-each-player')).toHaveAttribute('aria-pressed', 'true')
+    await host.getByTestId('party-proposed').selectOption({ label: 'Each player' })
+    await expect(host.getByTestId('party-proposed')).toHaveValue('each-player')
     await expect(host.getByTestId('party-propose-seconds')).toBeVisible()
     await host.getByTestId('party-launch').click()
     for (const p of players.slice(0, 3)) await expect(roomOf(p)).toHaveAttribute('data-match', 'playing', { timeout: 15000 })
