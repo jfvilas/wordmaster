@@ -413,6 +413,27 @@ por el diccionario: hoy todo es de 5 letras (`WORD_LENGTH`), así que exige:
 
 ## Estado
 
+**2026-12-19 — 0.1.7 (en dev, SIN publicar): Your word por el host o por cada jugador, y palabras por uso** (usuario:
+«your word … donde solo propone el dueño de la sala, y your word con un game por jugador de sala»; «no quiero que sea
+aleatorio … cuando se usa una palabra hay que añadir en la base de datos un +1 … se propone siempre la que haya sido
+usada el menor número de veces»; tipos VALIDADOS: «los tipos valen»).
+- **Tipos**: `EProposedBy { HOST = 'host', EACH_PLAYER = 'each-player' }` e `IMatchConfig.proposedBy?` (ausente: sin
+  bloque Your word). `rounds[PROPOSED]` se ignora como `rounds[SHRINKING]`: `matchConfig` lo pone a 1 con
+  `proposedBy` y a 0 sin él; el lanzamiento lo fija a las rondas jugadas (1 con HOST, una por jugador con
+  EACH_PLAYER, en orden barajado) y así queda en `lastConfig`. Más de 50 rondas con EACH_PLAYER: 409. Alias interno
+  `TMatchConfig` (la config validada: `Required<>` salvo `proposedBy`, que sigue opcional) — PENDIENTE de validar.
+- **Pantalla**: el selector numérico de Your word pasa a chips **Off / Host / Each player**; el total cuenta una ronda
+  por jugador de la sala con Each player; solo, deshabilitado en Off. Una sala con un `lastConfig` anterior se lee
+  como Off.
+- **Uso de palabras**: columna `wordmaster_words.times_used` (0 por defecto; una tabla anterior la recibe al
+  arrancar). +1 cuando una ronda de party se juega (pasa a cerrada: en `withRoom`, misma transacción; también la
+  palabra propuesta; cancelada o *skipped* no cuenta), cuando se sortea la palabra del día y cuando un admin la fija
+  (la que sustituye, −1). Los sorteos (party y día) toman la de menor uso y, entre las empatadas, al azar.
+- Harness 118/118; e2e de partida 5/5 (Host en el match, Each player en el de la consola). Una pasada falló una vez
+  en el corte del stream del móvil (la página cortada no releyó la sala tras `visibilitychange`) y en la siguiente
+  pasó: intermitente, sin relación con el cambio. Su `afterAll` tampoco pudo restaurar: límites y palabras QXZW se
+  devolvieron a mano (60 y 50, leídos el 14-12); la sala «Ana e2e» de esa pasada se cierra sola al día sin uso.
+
 **2026-12-14 — más diccionarios: estudiados y DESCARTADOS** (usuario: «nos quedamos como estamos»). Origen: «cular»
 (DLE) no está en ninguna lista: ni en RLA-ES es-ES ni en es.wiktionary ni en en.wiktionary. Medido contra nuestras
 listas (5 letras, sin propios ni conjugaciones, Zipf de wordfreq):
