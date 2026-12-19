@@ -521,36 +521,33 @@ const shrinkingTries = (config: IMatchConfig, players: number, changed: () => vo
 }
 
 /*
-    PROPOSED's rounds: who writes the words, one of Off, Host (one round) and Each player (one round each).
-    'enabled' false: it cannot be played now (alone): Off, and no choice.
+    PROPOSED's rounds: who writes the words, a select of Off, Host (one round) and Each player (one round each); the
+    option's value is the EProposedBy, '' for Off. 'enabled' false: it cannot be played now (alone): Off, and no choice.
 */
-const proposedChoice = (config: IMatchConfig, players: number, changed: () => void, enabled: boolean): HTMLElement => {
+const proposedChoice = (config: IMatchConfig, players: number, changed: () => void, enabled: boolean): HTMLSelectElement => {
     if (!enabled) config.proposedBy = undefined
-    const box = el('div', 'tries')
-    const chips: HTMLButtonElement[] = []
-    const paint = (): void => PROPOSED_LABEL.forEach(([by], i) => {
-        chips[i].classList.toggle('selected', config.proposedBy === by)
-        chips[i].setAttribute('aria-pressed', String(config.proposedBy === by))
-    })
+    const select = el('select', 'choice')
     for (const [by, label] of PROPOSED_LABEL) {
-        const chip = button('chip', label, () => {
-            const before = config.proposedBy
-            config.proposedBy = by
-            if (totalOf(config, players) > MAX_ROUNDS) {
-                config.proposedBy = before
-                toast(`${MAX_ROUNDS} rounds at most`)
-                return
-            }
-            paint()
-            changed()
-        }, `Your word: ${label}`)
-        chip.disabled = !enabled
-        chip.dataset.testid = `party-proposed-${by ?? 'off'}`
-        chips.push(chip)
-        box.appendChild(chip)
+        const option = el('option', undefined, label)
+        option.value = by ?? ''
+        select.appendChild(option)
     }
-    paint()
-    return box
+    select.value = config.proposedBy ?? ''
+    select.disabled = !enabled
+    select.dataset.testid = 'party-proposed'
+    select.setAttribute('aria-label', 'Who writes the Your word words')
+    select.addEventListener('change', () => {
+        const before = config.proposedBy
+        config.proposedBy = PROPOSED_LABEL.find(([by]) => (by ?? '') === select.value)?.[0]
+        if (totalOf(config, players) > MAX_ROUNDS) {
+            config.proposedBy = before
+            select.value = before ?? ''
+            toast(`${MAX_ROUNDS} rounds at most`)
+            return
+        }
+        changed()
+    })
+    return select
 }
 
 /*

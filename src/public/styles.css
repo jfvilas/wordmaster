@@ -366,6 +366,20 @@ button {
 .chip { width: 32px; height: 36px; color: var(--text-dim); }
 .chip.selected { border-color: var(--correct-top); background: var(--correct-top); color: #ffffff; }.numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .numbers .field input { padding: 8px 10px; }
+.choice {
+    flex-shrink: 0;
+    height: 36px;
+    padding: 0 8px;
+    border-radius: var(--radius);
+    border: 2px solid var(--tile-border);
+    background: var(--key-used);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.choice:disabled { opacity: 0.4; cursor: default; }
+.choice:focus { outline: none; border-color: var(--tile-active); }
 .match-setup .primary { align-self: center; }
 .invite .links { justify-content: center; }
 .invite .links .primary { flex: 1; min-width: 0; max-width: 220px; padding: 14px 12px; }
